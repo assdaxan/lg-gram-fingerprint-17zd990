@@ -1,0 +1,4 @@
+# Modified 2026-12-18 for the 17ZD990 port. See NOTICE.
+# 17ZD990-VX5BK only. A helper checks board and BIOS before binding.
+ACTION=="add", SUBSYSTEM=="spi", KERNEL=="spi-GXFP5A8B:00", ENV{MODALIAS}=="acpi:GXFP5A8B:*", RUN+="/usr/lib/lg-gram-fp-17zd990-compat/bind"
+ACTION=="add", SUBSYSTEM=="spidev", KERNEL=="spidev0.0", KERNELS=="spi-GXFP5A8B:00", OWNER:="root", GROUP:="root", MODE:="0600"

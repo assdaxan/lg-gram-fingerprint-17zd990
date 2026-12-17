@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ]; then
+  systemctl stop fprintd.service || true
+  dev=spi-GXFP5A8B:00
+  p=/sys/bus/spi/devices/$dev
+  marker=/run/lg-gram-fp-17zd990-compat.bound
+  if [ -f "$marker" ] && [ -e "$p/driver_override" ] && [ "$(cat "$p/driver_override")" = spidev ]; then
+    if [ "$(readlink -f "$p/driver" || true)" = /sys/bus/spi/drivers/spidev ]; then
+      echo "$dev" > /sys/bus/spi/drivers/spidev/unbind
+    fi
+    echo > "$p/driver_override"
+    unlink "$marker"
+  fi
+fi

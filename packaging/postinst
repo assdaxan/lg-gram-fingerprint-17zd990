@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+  udevadm control --reload-rules
+  systemctl daemon-reload
+  /usr/lib/lg-gram-fp-17zd990-compat/bind
+  udevadm settle --timeout=10
+  systemctl try-restart fprintd.service || true
+fi

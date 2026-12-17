@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+case "$1" in remove|purge)
+  udevadm control --reload-rules || true
+  systemctl daemon-reload || true
+  echo 'No change to sensor firmware, host credentials or fingerprint data.'
+esac

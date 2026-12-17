@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin
+base=/var/lib/lg-gram-fingerprint
+for d in "$base" "$base/private"; do
+    [ -d "$d" ] && [ ! -L "$d" ] && [ "$(stat -c %u:%a "$d")" = 0:700 ] || exit 0
+done
+for file in "$base/private/pairing.bin" "$base/sensor-config.bin"; do
+    [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c %u:%a:%h "$file")" = 0:600:1 ] || exit 0
+done
+dev=spi-GXFP5A8B:00
+p=/sys/bus/spi/devices/$dev
+[ "$(cat /sys/class/dmi/id/product_name)" = 17ZD990-VX5BK ]
+[ "$(cat /sys/class/dmi/id/board_name)" = 17Z990 ]
+[ "$(cat /sys/class/dmi/id/bios_version)" = "W1ZD1210 X64" ]
+[ "$(cat "$p/firmware_node/hid")" = GXFP5A8B ]
+case "$(readlink -f "$p")" in */spi_master/spi0/$dev) ;; *) exit 1 ;; esac
+if [ -L "$p/driver" ]; then
+    [ "$(readlink -f "$p/driver")" = /sys/bus/spi/drivers/spidev ]
+    [ "$(cat /sys/module/spidev/parameters/bufsiz)" -ge 20000 ]
+    exit
+fi
+[ -z "$(cat "$p/driver_override")" ]
+modprobe spidev bufsiz=65536
+[ "$(cat /sys/module/spidev/parameters/bufsiz)" -ge 20000 ] || {
+    echo "spidev buffer too small. Reboot before continuing." >&2
+    exit 1
+}
+echo spidev > "$p/driver_override"
+if ! echo "$dev" > /sys/bus/spi/drivers_probe || [ "$(readlink -f "$p/driver")" != /sys/bus/spi/drivers/spidev ]; then
+    echo > "$p/driver_override"
+    exit 1
+fi
+: > /run/lg-gram-fp-17zd990-compat.bound

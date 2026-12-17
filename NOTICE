@@ -1,0 +1,35 @@
+LG gram 17ZD990-VX5BK fingerprint driver
+LGPL-2.1-or-later (see LICENSE). Independent community software.
+
+Based on lg-gram-fingerprint-linux, Copyright (C) 2026 Viet Ngo.
+https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380
+
+The 17ZD990 port (2026-12-17 through 2026-12-18) adapts SPI/GPIO handling,
+platform checks, the TLS server, matching template validation, libfprint
+integration, tests, documentation and packaging. It adds a per-device
+credential, restricts runtime commands and separates optional first-use
+maintenance from the installed driver. The runtime package excludes all
+pairing and firmware programming tools. The source tree includes that
+optional code under setup/. No vendor binaries, device-specific credentials
+or real biometric samples are distributed.
+
+Third-party components
+
+* SIGFM (src/sigfm/), LGPL-2.1-or-later
+  Copyright (C) 2022 Matthieu CHARETTE, Natasha England-Elbro, Timur Mangliev
+  https://github.com/goodix-fp-linux-dev/libfprint/tree/sigfm
+  Imported through the project above. OpenCV includes were reduced and
+  unused binary serialization and copy APIs removed.
+
+* goodix-fp-dump, MIT License
+  Copyright (c) 2022 Goodix Fingerprint Linux Development
+  https://github.com/goodix-fp-linux-dev/goodix-fp-dump/tree/cc43bb3b3154a0bccc0412ae024013c7e1923139
+  The message framing and reference digest follow this project.
+  See LICENSES/goodix-fp-dump-MIT.txt (goodix-fp-dump-MIT.txt in the package).
+
+* Iverik/goodix-521d-linux, LGPL-2.1-or-later
+  https://github.com/Iverik/goodix-521d-linux/tree/29e3a8c3797d4a53d4ba5dc0dad3583c571a089f
+  The optional key wrapping routine and two synthetic test vectors are
+  adapted from src/g521d-pair.c and tests/test-pair.c. Names, includes and
+  handling of intermediate buffers were adapted. No USB driver, capture
+  tooling or firmware from that project is used.
