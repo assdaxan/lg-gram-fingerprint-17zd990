@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include <glib/gstdio.h>
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "compat.h"
 #include "proto.h"
 #include "hw.h"
@@ -8,82 +8,6 @@
 #include "tls.h"
 #include <openssl/evp.h>
 #include <unistd.h>
-
-static void
-test_permissions (void)
-{
-  g_autofree char *d = g_dir_make_tmp ("lgfp-test-XXXXXX", NULL);
-  g_autofree char *f = g_build_filename (d, GV_KEY_NAME, NULL);
-  g_auto(GvKey) k = {0};
-  char buf[32] = {0};
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_true (g_file_set_contents (f, buf, sizeof buf, NULL));
-  g_assert_cmpint (chmod (f, 0600), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  buf[0] = 9;
-  g_assert_true (g_file_set_contents (f, buf, sizeof buf, NULL));
-  g_assert_cmpint (chmod (f, 0600), ==, 0);
-  g_assert_true (gv_key_read (d, &k, NULL));
-  g_autofree char *extra = g_build_filename (d, "extra", NULL);
-  g_assert_cmpint (link (f, extra), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_cmpint (unlink (extra), ==, 0);
-  g_assert_cmpint (chmod (d, 0750), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_cmpint (chmod (d, 0700), ==, 0);
-  g_assert_true (gv_key_read (d, &k, NULL));
-  g_assert_true (g_file_set_contents (f, buf, 31, NULL));
-  g_assert_cmpint (chmod (f, 0600), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_true (g_file_set_contents (f, buf, 32, NULL));
-  g_assert_cmpint (chmod (f, 0644), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_cmpint (k.data[0], ==, 0);
-  g_assert_cmpint (unlink (f), ==, 0);
-  g_assert_cmpint (symlink ("/dev/null", f), ==, 0);
-  g_assert_false (gv_key_read (d, &k, NULL));
-  g_assert_cmpint (unlink (f), ==, 0);
-  g_assert_cmpint (rmdir (d), ==, 0);
-}
-
-static void
-test_systemd_credential (void)
-{
-  g_autofree char *dir = g_dir_make_tmp ("lgfp-cred-XXXXXX", NULL);
-  g_autofree char *file = g_build_filename (dir, GV_CREDENTIAL_ID, NULL);
-  g_autofree char *legacy = g_build_filename (dir, GV_KEY_NAME, NULL);
-  g_auto(GvKey) key = {0};
-  char buf[32] = {42};
-  /* A valid legacy file must not satisfy a request for a service credential. */
-  g_assert_true (g_file_set_contents (legacy, buf, 32, NULL));
-  g_assert_cmpint (chmod (legacy, 0600), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  g_assert_true (g_file_set_contents (file, buf, 32, NULL));
-  g_assert_cmpint (chmod (file, 0600), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  g_assert_cmpint (chmod (file, 0400), ==, 0);
-  g_assert_cmpint (chmod (dir, 0500), ==, 0);
-  g_assert_true (gv_service_key_read (dir, &key, NULL));
-  g_assert_cmpmem (&key, sizeof key, buf, sizeof buf);
-  g_assert_cmpint (chmod (dir, 0755), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  g_assert_cmpint (key.data[0], ==, 0);
-  g_assert_cmpint (chmod (dir, 0700), ==, 0);
-  g_assert_true (g_file_set_contents (file, buf, 31, NULL));
-  g_assert_cmpint (chmod (file, 0400), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  buf[0] = 0;
-  g_assert_true (g_file_set_contents (file, buf, 32, NULL));
-  g_assert_cmpint (chmod (file, 0400), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  g_assert_cmpint (unlink (file), ==, 0);
-  g_assert_cmpint (chmod (legacy, 0400), ==, 0);
-  g_assert_cmpint (symlink (legacy, file), ==, 0);
-  g_assert_false (gv_service_key_read (dir, &key, NULL));
-  g_assert_cmpint (unlink (file), ==, 0);
-  g_assert_cmpint (unlink (legacy), ==, 0);
-  g_assert_cmpint (rmdir (dir), ==, 0);
-}
 
 static void
 test_offer (void)
@@ -165,8 +89,6 @@ test_config_pin (void)
 int main (int argc, char **argv)
 {
   g_test_init (&argc, &argv, NULL);
-  g_test_add_func ("/compat/permissions", test_permissions);
-  g_test_add_func ("/compat/systemd-credential", test_systemd_credential);
   g_test_add_func ("/compat/tls-offer", test_offer);
   g_test_add_func ("/compat/command-filter", test_allowlist);
   g_test_add_func ("/compat/config-pin", test_config_pin);

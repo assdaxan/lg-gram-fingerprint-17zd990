@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  * Adapted 2026-12-18 from Viet Ngo's lg-gram-fingerprint-linux.
- * First-use operation for the verified 17ZD990 image and a local key only. */
+ * First-use operation for the verified 17ZD990 image and a TPM-backed key only. */
 #include "maintenance.h"
 #include "error.h"
 #include "hw.h"
@@ -55,7 +55,7 @@ in_bootloader (GError **error)
 {
   if (error && *error)
     g_prefix_error (error, "sensor pairing incomplete, it may be in bootloader mode. "
-                           "Keep the original local key and check status before retrying. ");
+                           "Keep the original TPM credential and check status before retrying. ");
   return FALSE;
 }
 
@@ -75,9 +75,8 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
   g_autofree char *sum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, firmware, len);
   if (len != GV_FIRMWARE_SIZE || !g_str_equal (sum, GV_FIRMWARE_SHA256))
     return gv_error_false (error, GV_ERROR_PROTO, "Sensor firmware hash or length mismatch");
-  if (!gv_key_read (GV_PRIVATE_DIR, &key, error))
+  if (!gv_key_read (&key, error))
     return FALSE;
-
 
   /* Require the same mode as the one the user explicitly confirmed. */
   if (!gv_sensor_status (s, TRUE, &fw, &psk_ok, NULL, error))
@@ -110,7 +109,7 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
     }
   g_clear_pointer (&fw, g_free);
 
-  /* 2. Write the locally generated PSK and check the sensor reply. */
+  /* 2. Write the TPM-protected PSK and check the sensor reply. */
   progress ("Writing pairing key", 0.1, user_data);
   put32 (psk_req, sizeof psk_req - 12);         /* total */
   put32 (psk_req + 4, sizeof psk_req - 12);     /* chunk length */

@@ -17,7 +17,7 @@
 #include "error.h"
 #include "hw.h"
 #include "match.h"
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "sensor.h"
 
 #define ENROLL_STAGES   12
@@ -395,10 +395,10 @@ probe_thread (GTask *task, gpointer source, gpointer data, GCancellable *cancel)
   gboolean match = FALSE;
   GError *error = NULL;
 
-  /* An ordinary enumeration without a local credential must never reset the chip. */
+  /* An ordinary enumeration without a TPM credential must never reset the chip. */
   if (g_task_return_error_if_cancelled (task))
     return;
-  if (!gv_board_valid (node) || !gv_key_read (GV_PRIVATE_DIR, &key, NULL) ||
+  if (!gv_board_valid (node) || !gv_key_read (&key, NULL) ||
       !gv_config_load (GV_CONFIG_PATH, config, NULL))
     {
       g_task_return_boolean (task, FALSE);

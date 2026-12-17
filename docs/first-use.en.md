@@ -2,12 +2,12 @@
 
 [Main guide](../README.en.md) · [한국어 (KR)](first-use.md) · **English (EN)** · [日本語 (JP)](first-use.ja.md) · [TPM 2.0](tpm2.en.md)
 
-First-use setup is blocked after TPM migration. Use the [TPM checks](tpm2.en.md) instead.
+**Complete [TPM 2.0 registration and checks](tpm2.en.md) first.** Stop if `check` fails. The tool uses the existing TPM credential. It cannot generate or replace it, and it refuses to open the sensor without it.
 
 Use this procedure only if you administer the 17ZD990-VX5BK and have decided to change its sensor pairing. Skip it when the driver already works.
 
 > [!CAUTION]
-> Pairing erases the sensor application, registers a local key on the sensor, then reinstalls the same `20011` application. It cannot back up or restore your original Windows key. Windows Hello may stop working. Using the reader in Windows may change its pairing again. Switching between operating systems has not been tested on this laptop. An interrupted write may disable the sensor and require manufacturer support.
+> Pairing erases the sensor application, registers the TPM-protected key on the sensor, then reinstalls the same `20011` application. It cannot back up or restore your original Windows key. Windows Hello may stop working. Using the reader in Windows may change its pairing again. Switching between operating systems has not been tested on this laptop. An interrupted write may disable the sensor and require manufacturer support.
 
 ## 1. Prepare and check status
 
@@ -26,8 +26,8 @@ sudo ./setup/first-use.sh status
 
 | Output | Next step |
 | --- | --- |
-| `firmware=GF3268_GM168SEC_APP_20011`, `matching_local_key=no` | The key is missing or does not match. Continue only if you accept the risks. |
-| Same application, `matching_local_key=yes` | If the configuration is present, go to [package installation](../README.en.md#install). If only the configuration is missing, the procedure below copies it and skips sensor writes. |
+| `firmware=GF3268_GM168SEC_APP_20011`, `matching_tpm_key=no` | The registered TPM key does not match the sensor. Continue only if you accept the risks. |
+| Same application, `matching_tpm_key=yes` | If the configuration is present, go to [package installation](../README.en.md#install). If only the configuration is missing, the procedure below copies it and skips sensor writes. |
 | `firmware=MILAN_GM168SEC_IAP_20003` | Stop ordinary setup. See [interrupted setup](#recovery). |
 | Other firmware, unsupported machine, permission error or no response | Stop. Keep the platform and checksum guards in place. |
 
@@ -62,17 +62,17 @@ Look for `PASS mock`. This simulation tests the transaction sequence and error h
 sudo ./setup/first-use.sh pair "$HOME/.cache/lg-gram-fp-17zd990/20011"
 ```
 
-If a change is needed, you will see a warning. **Press Enter to cancel.** To proceed, type the exact confirmation phrase shown in the terminal. The tool reuses a valid local key, or generates 32 random bytes and stores them locally if no key exists. It skips writing when the sensor already matches. It will not overwrite an unreadable or unsafe key.
+If a change is needed, a warning appears. **Press Enter to cancel.** To proceed, type the exact confirmation phrase shown in the terminal. Setup skips sensor writes when the pairing matches and stops if the TPM credential cannot be delivered.
 
-After `session=authenticated`, return to [step 4](../README.en.md#install) to install the driver and enroll. This message confirms the sensor session. Fingerprint enrollment is separate. After setup, you may remove the cached `firmware.bin` and `sensor-config.bin`. **Keep the files under `/var/lib/lg-gram-fingerprint`.**
+After `session=authenticated`, return to [step 4](../README.en.md#install) to install the driver and enroll. This message confirms the sensor session. Fingerprint enrollment is separate. After setup, you may remove the cached `firmware.bin` and `sensor-config.bin`. **Keep the encrypted TPM credential and the files under `/var/lib/lg-gram-fingerprint`.**
 
 <a id="recovery"></a>
 
 ## Interrupted setup
 
-1. **Keep the local key and both verified files.** Maintain power and avoid automatic retries.
+1. **Keep the encrypted TPM credential and both verified files.** Maintain power and avoid automatic retries.
 2. Run `sudo ./setup/first-use.sh status` once. If the application is `20011` and the key matches, investigate configuration, package or session errors without rewriting the sensor.
-3. Only consider the recovery command below after **an interrupted operation with this tool**, if the sensor reports `MILAN_GM168SEC_IAP_20003` and the original local key from that attempt is intact. Recovery also writes the key and application. It neither creates a fresh key nor restores the old Windows pairing.
+3. Only consider the recovery command below after **an interrupted operation with this tool**, if the sensor reports `MILAN_GM168SEC_IAP_20003` and the original TPM credential from that attempt is intact. Recovery also writes the key and application. It neither creates a fresh key nor restores the old Windows pairing.
 
 ```bash
 sudo ./setup/first-use.sh resume "$HOME/.cache/lg-gram-fp-17zd990/20011"

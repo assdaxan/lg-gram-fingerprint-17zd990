@@ -4,7 +4,7 @@
 #include "maintenance.h"
 #include "device.h"
 #include "hw.h"
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "error.h"
 
 #include <string.h>
@@ -16,7 +16,6 @@ struct _GvSensor
 {
   GvDevice *dev;
   GvKey key;
-  gboolean has_key;
 };
 
 static gboolean
@@ -121,7 +120,7 @@ check_firmware_and_psk (GvSensor *s, char **firmware, gboolean *psk_ok,
   d = g_bytes_get_data (pmk, &n);
   if (n < 41 || d[0] != 0 || memcmp (d + 1, psk_req + 8, 4) || memcmp (d + 5, psk_req, 4))
     return gv_error_false (error, GV_ERROR_PROTO, "Invalid sensor pairing status");
-  *psk_ok = s->has_key && gv_key_matches (&s->key, d + 9);
+  *psk_ok = gv_key_matches (&s->key, d + 9);
   return TRUE;
 }
 
@@ -131,10 +130,11 @@ gv_sensor_new (const char *spidev, const char *gpiochip, guint reset_line,
 {
   g_autoptr(GvSensor) s = g_new0 (GvSensor, 1);
 
+  if (!gv_key_read (&s->key, error))
+    return NULL;
   s->dev = gv_device_open (spidev, gpiochip, reset_line, error);
   if (!s->dev)
     return NULL;
-  s->has_key = gv_key_read (GV_PRIVATE_DIR, &s->key, NULL);
   return g_steal_pointer (&s);
 }
 

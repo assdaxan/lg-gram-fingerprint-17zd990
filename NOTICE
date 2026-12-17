@@ -10,7 +10,8 @@ integration, tests, documentation and packaging. It adds a per-device
 credential, restricts runtime commands and separates optional first-use
 maintenance from the installed driver. The runtime package excludes all
 pairing and firmware programming tools. The source tree includes that
-optional code under setup/. No vendor binaries, device-specific credentials
+first-use code under setup/. Version 0.4.0 requires a TPM 2.0 protected
+credential for both first-use and runtime, removing plaintext key storage. No vendor binaries, device-specific credentials
 or real biometric samples are distributed.
 
 Third-party components

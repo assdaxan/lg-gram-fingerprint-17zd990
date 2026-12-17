@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check prerequisites before installing or enabling the runtime. No hardware I/O.
+# Check prerequisites before installing or enabling the runtime. No sensor I/O.
 set -eu
 export PATH=/usr/sbin:/usr/bin
 case "$1" in install|upgrade) ;; *) exit 0 ;; esac
@@ -21,29 +21,11 @@ fi
 if [ -e /sys/module/spidev/parameters/bufsiz ]; then
     [ "$(cat /sys/module/spidev/parameters/bufsiz)" -ge 20000 ] || stop "spidev buffer too small."
 fi
+# The build embeds packaging/tpm-guard.sh at the next line.
+# INCLUDE_TPM_GUARD
+lgfp_require_tpm || stop "A verified TPM 2.0 credential is mandatory."
 base=/var/lib/lg-gram-fingerprint
-key=$base/private/pairing.bin
-for d in "$base" "$base/private"; do
-    [ -d "$d" ] && [ ! -L "$d" ] && [ "$(stat -c %u:%a "$d")" = 0:700 ] ||
-        stop "No authorized local credential. See the first-use guide."
-done
-store=/etc/credstore.encrypted
-cred=$store/lg-gram-fp-pairing
-mode=$base/private/tpm2
-if [ -e "$cred" ] || [ -L "$cred" ] || [ -e "$mode" ] || [ -L "$mode" ]; then
-    [ -d "$store" ] && [ ! -L "$store" ] && [ "$(stat -c %u:%a "$store")" = 0:700 ] ||
-        stop "Unsafe credential store."
-    [ -f "$cred" ] && [ ! -L "$cred" ] && [ "$(stat -c %u:%a:%h "$cred")" = 0:600:1 ] ||
-        stop "TPM mode requires the encrypted credential."
-    size=$(stat -c %s "$cred")
-    [ "$size" -gt 32 ] && [ "$size" -le 65536 ] || stop "Invalid encrypted credential size."
-else
-    [ -f "$key" ] && [ ! -L "$key" ] && [ "$(stat -c %u:%a:%s:%h "$key")" = 0:600:32:1 ] ||
-        stop "No authorized local credential. See the first-use guide."
-    rc=0
-    cmp -s -n 32 "$key" /dev/zero || rc=$?
-    [ "$rc" -eq 1 ] || stop "Rejected local credential."
-fi
+lgfp_private_dir "$base" || stop "Complete the first-use guide before installing."
 cfg=$base/sensor-config.bin
 [ -f "$cfg" ] && [ ! -L "$cfg" ] || stop "Missing configuration."
 [ "$(stat -c %u:%a:%s:%h "$cfg")" = 0:600:256:1 ] || stop "Unsafe or invalid configuration."

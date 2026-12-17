@@ -2,17 +2,14 @@
 set -eu
 export PATH=/usr/sbin:/usr/bin
 base=/var/lib/lg-gram-fingerprint
-for d in "$base" "$base/private"; do
-    [ -d "$d" ] && [ ! -L "$d" ] && [ "$(stat -c %u:%a "$d")" = 0:700 ] || exit 0
+store=/etc/credstore.encrypted
+for d in "$base" "$store"; do
+    [ -d "$d" ] && [ ! -L "$d" ] && [ "$(stat -c %u:%g:%a "$d")" = 0:0:700 ] || exit 0
 done
-key=$base/private/pairing.bin
-cred=/etc/credstore.encrypted/lg-gram-fp-pairing
-mode=$base/private/tpm2
-if [ -e "$cred" ] || [ -L "$cred" ] || [ -e "$mode" ] || [ -L "$mode" ]; then
-    key=$cred
-fi
-for file in "$key" "$base/sensor-config.bin"; do
-    [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c %u:%a:%h "$file")" = 0:600:1 ] || exit 0
+# udev can run before the TPM device appears. Never decrypt inside a udev worker.
+# The service requires the exact encrypted path and the driver checks its format.
+for file in "$store/lg-gram-fp-pairing" "$base/sensor-config.bin"; do
+    [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c %u:%g:%a:%h "$file")" = 0:0:600:1 ] || exit 0
 done
 dev=spi-GXFP5A8B:00
 p=/sys/bus/spi/devices/$dev

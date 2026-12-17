@@ -26,4 +26,8 @@ fi
 if [ -e /sys/module/spidev/parameters/bufsiz ]; then
     [ "$(cat /sys/module/spidev/parameters/bufsiz)" -ge 20000 ] || fail 'spidev buffer below 20000 bytes'
 fi
+[ -c /dev/tpmrm0 ] && [ ! -L /dev/tpmrm0 ] || fail 'TPM 2.0 resource manager'
+systemd-analyze has-tpm2 >/dev/null || fail 'systemd TPM 2.0 support'
+command -v systemd-creds >/dev/null || fail 'systemd-creds'
+echo 'OK  TPM 2.0'
 echo 'Platform matches. Sensor firmware and pairing have not been checked.'

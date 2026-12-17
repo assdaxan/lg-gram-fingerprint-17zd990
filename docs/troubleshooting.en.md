@@ -4,7 +4,7 @@
 
 ## Troubleshooting
 
-[TPM migration and checks](tpm2.en.md)
+[TPM registration and checks](tpm2.en.md)
 
 Start with `fprintd-list "$USER"` in your own account. The service can exit when idle and start again on demand.
 
@@ -12,7 +12,7 @@ Start with `fprintd-list "$USER"` in your own account. The service can exit when
 | --- | --- |
 | No `Platform matches` | Check product, BIOS, GPIO and SPI paths. Stop on a different machine. |
 | Missing `libfprint-2-tod-1` or `opencv4` during the build | Install the [build dependencies](../README.en.md#build) for Ubuntu 26.04 amd64, especially `libfprint-2-tod-dev` and `libopencv-dev`. |
-| `No authorized local credential` or configuration error during installation | Check [first-use setup](first-use.en.md). Do not copy keys or configuration from other machines. |
+| `A verified TPM 2.0 credential is mandatory` or service fails to start | Run `sudo ./setup/tpm2.sh check`. Read the [TPM guide](tpm2.en.md). Preserve existing keys and ciphertext. |
 | `No devices available` | Close fingerprint settings and run the diagnostics below. Avoid installing a second TOD implementation for this device. |
 | `spidev buffer too small` | Save your work and reboot. If another service loads the module first with a small buffer, the problem can recur. Do not force-unload an active module. |
 | `Device was already claimed` or `in use` | Close GNOME's fingerprint settings and other fingerprint tools. Retry. |
@@ -30,8 +30,8 @@ sudo lg-gram-fp-compat session
 sudo systemctl start fprintd.service
 ```
 
-- `final_status=ok` confirms that the status query completed. Also check for `matching_local_key=yes` and `session=authenticated`.
-- `matching_local_key=no` indicates a mismatch, missing file or unsafe permissions. `public_key_detected=yes` indicates a public default that the driver rejects. Loosening permissions or enrolling again will not fix it.
+- `final_status=ok` confirms that the status query completed. Also check for `matching_tpm_key=yes` and `session=authenticated`.
+- `matching_tpm_key=no` indicates a mismatch between the sensor and the TPM-protected key. `public_key_detected=yes` indicates a public default that the driver rejects. Loosening permissions or enrolling again will not fix it.
 - If the key matches but the session fails, check the configuration and sensor version. Avoid rewriting a device with an unexpected version or an unexplained failure.
 - Review `journalctl -b -u fprintd.service --no-pager -n 30` locally. Post only a [sanitized error summary](../SECURITY.md#en) in public issues.
 

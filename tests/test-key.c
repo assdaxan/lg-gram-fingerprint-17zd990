@@ -37,51 +37,24 @@ test_wrap (void)
 }
 
 static void
-test_key (void)
+test_key_match (void)
 {
-  g_autofree char *root = g_dir_make_tmp ("gram-test-XXXXXX", NULL);
-  g_autofree char *dir = g_build_filename (root, "private", NULL);
-  g_autofree char *file = g_build_filename (dir, GV_KEY_NAME, NULL);
-  g_auto(GvKey) a = {0}, b = {0};
+  g_auto(GvKey) key = {0};
   guint8 digest[32];
   unsigned int n = 0;
-  g_assert_false (gv_key_read (dir, &a, NULL));
-  g_assert_true (gv_key_prepare (dir, &a, NULL));
-  g_assert_cmpint (chmod (dir, 0755), ==, 0);
-  g_assert_false (gv_key_read (dir, &b, NULL));
-  g_assert_cmpint (chmod (dir, 0700), ==, 0);
-  g_assert_true (gv_key_prepare (dir, &b, NULL));
-  g_assert_cmpmem (&a, sizeof a, &b, sizeof b);
-  g_assert_true (EVP_Digest (&a, sizeof a, digest, &n, EVP_sha256 (), NULL));
-  g_assert_true (gv_key_matches (&a, digest));
+  key.data[0] = 42;
+  g_assert_true (EVP_Digest (&key, sizeof key, digest, &n, EVP_sha256 (), NULL));
+  g_assert_true (gv_key_matches (&key, digest));
   digest[0] ^= 1;
-  g_assert_false (gv_key_matches (&a, digest));
-  g_assert_cmpint (chmod (file, 0644), ==, 0);
-  g_assert_false (gv_key_read (dir, &b, NULL));
-  g_assert_false (gv_key_prepare (dir, &b, NULL));
-  g_assert_cmpint (chmod (file, 0600), ==, 0);
-  g_assert_true (gv_key_read (dir, &b, NULL));
-  g_assert_cmpmem (&a, sizeof a, &b, sizeof b);
-  g_assert_cmpint (unlink (file), ==, 0);
-  g_assert_cmpint (symlink ("/dev/null", file), ==, 0);
-  g_assert_false (gv_key_prepare (dir, &b, NULL));
-  g_assert_cmpint (unlink (file), ==, 0);
-  g_assert_true (gv_key_prepare (dir, &b, NULL));
-  g_assert_cmpint (memcmp (&a, &b, sizeof a), !=, 0);
-  gv_key_clear (&b);
-  g_assert_true (g_file_set_contents (file, (const char *) &b, sizeof b, NULL));
-  g_assert_cmpint (chmod (file, 0600), ==, 0);
-  g_assert_false (gv_key_read (dir, &a, NULL));
-  g_assert_false (gv_key_prepare (dir, &a, NULL));
-  g_assert_cmpint (unlink (file), ==, 0);
-  g_assert_cmpint (rmdir (dir), ==, 0);
-  g_assert_cmpint (rmdir (root), ==, 0);
+  g_assert_false (gv_key_matches (&key, digest));
+  gv_key_clear (&key);
+  g_assert_cmpmem (&key, sizeof key, ((guint8[32]) {0}), sizeof key);
 }
 
 int main (int argc, char **argv)
 {
   g_test_init (&argc, &argv, NULL);
-  g_test_add_func ("/private/wrap-vectors", test_wrap);
-  g_test_add_func ("/private/key-file", test_key);
+  g_test_add_func ("/pairing/wrap-vectors", test_wrap);
+  g_test_add_func ("/pairing/key-match", test_key_match);
   return g_test_run ();
 }

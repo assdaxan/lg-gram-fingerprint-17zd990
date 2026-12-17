@@ -6,7 +6,7 @@
 #include "sensor.h"
 #include "hw.h"
 #include "match.h"
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "error.h"
 #include "tls-client.h"
 #include "ridges.h"
@@ -24,9 +24,10 @@ static guint damaged_frames;
 static GCancellable *cancel_finger;
 static guint16 expected[GV_IMG_PIXELS];
 
-gboolean __wrap_gv_key_read (const char *dir, GvKey *k, GError **error)
+gboolean __wrap_gv_key_read (GvKey *k, GError **error)
 {
-  if (local_mode == MISSING) return FALSE;
+  if (local_mode == MISSING)
+    return gv_error_false (error, GV_ERROR_NOT_PROVISIONED, "Missing test credential");
   memcpy (k->data, server_psk, sizeof server_psk);
   if (local_mode == WRONG) k->data[0] ^= 1;
   return TRUE;
@@ -177,7 +178,15 @@ static GvSensor *open_test (int mode)
 static void rejected (void)
 {
   for (int i=MISSING; i<=WRONG; i++) {
+    device_opens=0;
     g_autoptr(GvSensor) s=open_test (i);
+    if (i == MISSING)
+      {
+        g_assert_null (s);
+        g_assert_cmpuint (device_opens,==,0);
+        continue;
+      }
+    g_assert_nonnull (s);
     g_autoptr(GError) err=NULL;
     g_assert_false (gv_sensor_start (s,NULL,&err));
     g_assert_error (err,GV_ERROR,GV_ERROR_NOT_PROVISIONED);

@@ -12,21 +12,22 @@ case "${1:-}:$#" in
 esac
 (( EUID == 0 )) || die 'Root privileges required for hardware access.'
 cd "$(dirname "$0")/.."
+source packaging/tpm-guard.sh
 ./check-system.sh
 tool="$PWD/build-setup/setup/lg-gram-fp-setup"
 diag="$PWD/build/lg-gram-fp-compat"
 [[ -x $tool && -x $diag ]] || die 'Build the runtime and the separate setup tools first.'
-base=/var/lib/lg-gram-fingerprint
-for path in /etc/credstore.encrypted/lg-gram-fp-pairing "$base/private/tpm2"; do
-    [[ ! -e $path && ! -L $path ]] || die 'TPM mode active. Use lg-gram-fp-compat check.'
-done
+base=$lgfp_base
 dev=spi-GXFP5A8B:00
 p=/sys/bus/spi/devices/$dev
 exec 9>/run/lg-gram-fp-setup.lock
 flock -n 9 || die 'Another setup is running.'
+# Test actual TPM delivery before stopping fprintd, binding SPI or creating state.
+lgfp_require_tpm
 bound=0
 restart=0
 stage=$(mktemp -d /run/lg-gram-fp.XXXXXXXX)
+bin=
 cleanup() {
     local rc=$?
     trap - EXIT
@@ -39,10 +40,25 @@ cleanup() {
         udevadm settle --timeout=10 || rc=1
     fi
     rm -rf -- "$stage"
+    if [[ -n $bin ]]; then rm -rf -- "$bin"; fi
     if (( restart )); then systemctl start fprintd.service || rc=1; fi
     exit "$rc"
 }
 trap cleanup EXIT
+# /run may be mounted noexec. Run only root-owned snapshots of the reviewed tools.
+bin=$(mktemp -d /var/lib/lg-gram-fp-tools.XXXXXXXX)
+install -m 0700 -o root -g root -- "$tool" "$bin/setup"
+install -m 0700 -o root -g root -- "$diag" "$bin/diagnostic"
+run_protected() {
+    local unit=$1
+    shift
+    # --pipe forwards the original terminal descriptors, including the confirmation.
+    systemd-run --system --quiet --wait --pipe --collect --no-ask-password \
+        --expand-environment=no --unit="$unit" --property=LimitCORE=0 \
+        --property=MemorySwapMax=0 --property=NoNewPrivileges=yes \
+        --property=ProtectHome=yes --property=ProtectSystem=strict \
+        --property="LoadCredentialEncrypted=$lgfp_id:$lgfp_cred" "$@"
+}
 if [[ $1 != status ]]; then
     [[ -t 0 && -t 2 ]] || die 'A local interactive terminal is required.'
     for file in sensor-config.bin firmware.bin; do
@@ -83,12 +99,13 @@ fi
    -d $p/spidev/spidev0.0 && -c /dev/spidev0.0 && ! -L /dev/spidev0.0 &&
    $(stat -c %u:%g:%a /dev/spidev0.0) == 0:0:600 ]] || die 'Expected root-only spidev0.0.'
 if [[ $1 == status ]]; then
-    "$tool" status
+    run_protected lg-gram-fp-setup.service "$bin/setup" status
 else
-    systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --mode=block \
-        --who=lg-gram-fp --why='LG gram 17ZD990 sensor setup' "$tool" "$1" "$stage"
+    run_protected lg-gram-fp-setup.service /usr/bin/systemd-inhibit \
+        --what=sleep:shutdown:idle:handle-lid-switch --mode=block \
+        --who=lg-gram-fp --why='LG gram 17ZD990 sensor setup' "$bin/setup" "$1" "$stage"
     if [[ ! -e $cfg ]]; then
         install -o root -g root -m 0600 "$stage/sensor-config.bin" "$cfg"
     fi
-    "$diag" session
+    run_protected lg-gram-fp-compat.service "$bin/diagnostic" session
 fi

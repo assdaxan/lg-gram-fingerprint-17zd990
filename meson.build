@@ -1,6 +1,6 @@
 # Modified 2026-12-18 for the 17ZD990 port. See NOTICE.
 project('lg-gram-fingerprint', 'c', 'cpp',
-  version: '0.3.0',
+  version: '0.4.0',
   license: 'LGPL-2.1-or-later',
   meson_version: '>= 0.62',
   default_options: ['c_std=gnu11', 'cpp_std=c++17', 'warning_level=2', 'werror=true',
@@ -19,7 +19,7 @@ crypto = dependency('libcrypto', version: '>= 3.0')
 
 core_inc = include_directories('src')
 core = static_library('geneva-core',
-  'src/compat.c', 'src/local-key.c', 'src/error.c', 'src/proto.c', 'src/tls.c', 'src/device.c', 'src/sensor.c', 'src/hw.c',
+  'src/compat.c', 'src/tpm-credential.c', 'src/error.c', 'src/proto.c', 'src/tls.c', 'src/device.c', 'src/sensor.c', 'src/hw.c',
   include_directories: core_inc,
   dependencies: [glib, gio, crypto, ssl],
   pic: true)

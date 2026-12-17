@@ -4,7 +4,7 @@
 
 ## 문제가 생기면
 
-[TPM 전환 및 확인 방법](tpm2.md)
+[TPM 등록 및 확인 방법](tpm2.md)
 
 먼저 현재 계정에서 `fprintd-list "$USER"`를 실행하세요. 서비스가 유휴 상태에서 종료되고 요청할 때 다시 시작하는 것은 정상입니다.
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | `Platform matches`가 나오지 않음 | 제품명, BIOS, GPIO와 SPI 경로를 확인하세요. 다른 기기에서는 중단합니다. |
 | 빌드에서 `libfprint-2-tod-1` 또는 `opencv4`를 찾지 못함 | Ubuntu 26.04 amd64의 `libfprint-2-tod-dev`와 `libopencv-dev` 등 [빌드 패키지](../README.md#build)를 확인하세요. |
-| 설치 전 검사에서 `No authorized local credential` 또는 설정 오류 | [첫 설치](first-use.md) 완료 여부를 확인하세요. 임의의 키나 다른 기기의 파일을 복사하지 마세요. |
+| `A verified TPM 2.0 credential is mandatory` 또는 서비스 시작 실패 | `sudo ./setup/tpm2.sh check`를 실행하세요. [TPM 안내](tpm2.md)를 확인하고 기존 키와 암호문은 그대로 두세요. |
 | `No devices available` | 지문 설정 창을 닫고 아래 진단을 진행하세요. 다른 TOD 드라이버를 함께 설치하지 마세요. |
 | `spidev buffer too small` | 작업을 저장하고 재부팅하세요. 다른 서비스가 작은 버퍼로 먼저 로드하면 계속 실패할 수 있습니다. 사용 중인 모듈을 강제로 내리지 마세요. |
 | `Device was already claimed` 또는 `in use` | GNOME 지문 설정 창과 다른 지문 명령을 닫고 다시 시도하세요. |
@@ -30,8 +30,8 @@ sudo lg-gram-fp-compat session
 sudo systemctl start fprintd.service
 ```
 
-- `final_status=ok`는 상태 조회가 완료됐다는 뜻입니다. 이어서 `matching_local_key=yes`와 `session=authenticated`를 확인하세요.
-- `matching_local_key=no`는 센서와 호스트의 키가 다르거나 파일이 없거나 권한이 맞지 않다는 뜻입니다. `public_key_detected=yes`이면 드라이버가 거부하는 공개 기본값입니다. 권한 완화나 지문 재등록으로 해결되지 않습니다.
+- `final_status=ok`는 상태 조회가 완료됐다는 뜻입니다. 이어서 `matching_tpm_key=yes`와 `session=authenticated`를 확인하세요.
+- `matching_tpm_key=no`는 TPM에서 전달된 키와 센서가 일치하지 않는다는 뜻입니다. `public_key_detected=yes`이면 드라이버가 거부하는 공개 기본값입니다. 권한 완화나 지문 재등록으로 해결되지 않습니다.
 - 키가 일치해도 세션이 실패하면 설정 파일과 센서 버전을 확인하세요. 버전이 다르거나 원인이 불명확할 때는 재기록하지 마세요.
 - 추가 확인에는 `journalctl -b -u fprintd.service --no-pager -n 30`을 로컬에서만 사용하세요. 공개 이슈에는 [민감한 정보를 제거한 오류 요약](../SECURITY.md)만 남기세요.
 

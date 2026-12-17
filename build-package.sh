@@ -50,14 +50,19 @@ Architecture: amd64
 Section: libs
 Priority: optional
 Maintainer: Local build <root@localhost>
-Depends: libfprint-2-tod1 (>= 1:1.95.1+tod1), libfprint-2-2 (>= 1:1.95.1+tod1), fprintd, libglib2.0-0t64, libssl3t64, libopencv-features2d410, libopencv-imgproc410, libopencv-core410, libstdc++6, libc6, libgcc-s1, kmod, udev, systemd
+Depends: libfprint-2-tod1 (>= 1:1.95.1+tod1), libfprint-2-2 (>= 1:1.95.1+tod1), fprintd, libglib2.0-0t64, libssl3t64, libopencv-features2d410, libopencv-imgproc410, libopencv-core410, libstdc++6, libc6, libgcc-s1, kmod, udev, systemd (>= 259), diffutils
 Conflicts: lg-gram-fingerprint, lg-gram-fp-17zd990
 Description: Experimental Goodix SPI driver for LG 17ZD990-VX5BK
- Restricted to BIOS W1ZD1210 X64. Requires an existing authorized
- private sensor credential and a separate verified configuration.
+ Restricted to BIOS W1ZD1210 X64. Requires a registered TPM 2.0
+ systemd credential and a separate verified configuration.
  Contains no firmware, provisioning, enrollment scripts or PAM edits.
 END
-for script in packaging/{preinst,postinst,prerm,postrm}; do
+# Pre-install runs before the package files exist. Embed the read-only checks.
+sed '/^# INCLUDE_TPM_GUARD$/r packaging/tpm-guard.sh' packaging/preinst > "$pkg/DEBIAN/preinst"
+grep -q '^lgfp_require_tpm()' "$pkg/DEBIAN/preinst"
+sh -n "$pkg/DEBIAN/preinst"
+chmod 0755 "$pkg/DEBIAN/preinst"
+for script in packaging/{postinst,prerm,postrm}; do
     sh -n "$script"
     install -m 755 "$script" "$pkg/DEBIAN/"
 done

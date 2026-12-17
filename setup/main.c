@@ -53,14 +53,13 @@ execute (const char *action, const char *directory, GError **error)
   g_autofree char *spi = gv_find_spidev (), *fw = NULL, *image = NULL, *sha = NULL;
   g_autofree char *app_file = NULL, *config_file = NULL;
   g_autoptr(GvSensor) sensor = NULL;
-  g_auto(GvKey) key = {0};
   guint8 cfg[GV_CFG_SIZE] = {0};
   gsize len = 0;
   gboolean paired = FALSE, resume = g_str_equal (action, "resume");
   struct stat st;
 
-  if (gv_tpm_configured ())
-    return gv_error_false (error, GV_ERROR_IO, "TPM mode active. Use lg-gram-fp-compat check.");
+  if (g_strcmp0 (g_getenv ("CREDENTIALS_DIRECTORY"), GV_SETUP_CRED_DIR))
+    return gv_error_false (error, GV_ERROR_IO, "Use first-use.sh with the TPM credential.");
   if (!gv_board_valid (spi) || lstat (spi, &st) || !S_ISCHR (st.st_mode) ||
       st.st_uid || st.st_gid || (st.st_mode & 07777) != 0600)
     return gv_error_false (error, GV_ERROR_IO, "Verified board and root-only SPI node required");
@@ -69,7 +68,7 @@ execute (const char *action, const char *directory, GError **error)
     return FALSE;
   if (!g_str_equal (fw, GV_EXPECTED_APP) && !g_str_equal (fw, GV_EXPECTED_IAP))
     return gv_error_false (error, GV_ERROR_PROTO, "Unsupported sensor version");
-  g_print ("firmware=%s\nmatching_local_key=%s\n", fw, paired ? "yes" : "no");
+  g_print ("firmware=%s\nmatching_tpm_key=%s\n", fw, paired ? "yes" : "no");
   if (g_str_equal (action, "status"))
     return TRUE;
   if (lstat (GV_DATA_DIR, &st) || !S_ISDIR (st.st_mode) || st.st_uid || st.st_gid ||
@@ -77,8 +76,6 @@ execute (const char *action, const char *directory, GError **error)
     return gv_error_false (error, GV_ERROR_IO, "Expected a root-owned private state directory");
   if (resume != g_str_equal (fw, GV_EXPECTED_IAP))
     return gv_error_false (error, GV_ERROR_PROTO, "Sensor state does not match the requested operation");
-  if (resume && !gv_key_read (GV_PRIVATE_DIR, &key, error))
-    return FALSE;
   config_file = g_build_filename (directory, "sensor-config.bin", NULL);
   app_file = g_build_filename (directory, "firmware.bin", NULL);
   if (!gv_config_load (config_file, cfg, error) ||
@@ -98,8 +95,6 @@ execute (const char *action, const char *directory, GError **error)
     return gv_error_false (error, GV_ERROR_IO, "Cancelled before changing the sensor");
   if (!on_ac ())
     return gv_error_false (error, GV_ERROR_IO, "Power conditions changed");
-  if (!resume && !gv_key_prepare (GV_PRIVATE_DIR, &key, error))
-    return FALSE;
   g_clear_pointer (&sensor, gv_sensor_free);
   sensor = gv_sensor_new (spi, GV_GPIOCHIP, GV_RESET_LINE, cfg, error);
   if (!sensor)

@@ -3,7 +3,7 @@
 #include "sensor.h"
 #include "device.h"
 #include "hw.h"
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "error.h"
 #include "tls.h"
 
@@ -23,7 +23,6 @@ struct _GvSensor
 {
   GvDevice *dev;
   GvKey key;
-  gboolean has_key;
   gboolean public_key;
   guint8    config[GV_CFG_SIZE];
   GvTls    *tls;                       /* NULL = no session */
@@ -144,7 +143,7 @@ check_firmware_and_psk (GvSensor *s, char **firmware, gboolean *psk_ok,
   if (n < 41 || d[0] != 0 || memcmp (d + 1, psk_req + 8, 4) || memcmp (d + 5, psk_req, 4))
     return gv_error_false (error, GV_ERROR_PROTO, "Invalid sensor pairing status");
   s->public_key = CRYPTO_memcmp (d + 9, gv_pmk_hash_psk0, 32) == 0;
-  *psk_ok = s->has_key && gv_key_matches (&s->key, d + 9);
+  *psk_ok = gv_key_matches (&s->key, d + 9);
   return TRUE;
 }
 
@@ -267,8 +266,6 @@ handshake (GvSensor *s, GCancellable *cancellable, GError **error)
   GvOffer offer;
   if (!gv_parse_offer (hello->data, hello->len, &offer) || !offer.have_psk || offer.version != 0x0303)
     return gv_error_false (error, GV_ERROR_PROTO, "Unsupported TLS offer");
-  if (!s->has_key)
-    return gv_error_false (error, GV_ERROR_NOT_PROVISIONED, "Local private key required");
   tls = gv_tls_new (s->key.data, sizeof s->key.data);
   if (!tls)
     return gv_error_false (error, GV_ERROR_PROTO, "Cannot initialize local TLS provider");
@@ -354,7 +351,7 @@ start (GvSensor *s, GCancellable *cancellable, GError **error)
                            "Pairing is never modified in this build.");
   if (!psk_ok)
     return gv_error_false (error, GV_ERROR_NOT_PROVISIONED,
-                           "No matching host credential. "
+                           "No matching TPM credential. "
                            "Pairing is never modified in this build.");
   otp = command (s, GV_CMD_READ_OTP, zero2, 2, CMD_TIMEOUT_MS, cancellable, error);
   if (!otp || !handshake (s, cancellable, error))
@@ -486,10 +483,11 @@ gv_sensor_new (const char *spidev, const char *gpiochip, guint reset_line,
 {
   g_autoptr(GvSensor) s = g_new0 (GvSensor, 1);
 
+  if (!gv_key_read (&s->key, error))
+    return NULL;
   s->dev = gv_device_open (spidev, gpiochip, reset_line, error);
   if (!s->dev)
     return NULL;
-  s->has_key = gv_key_read (GV_PRIVATE_DIR, &s->key, NULL);
   memcpy (s->config, config, GV_CFG_SIZE);
   return g_steal_pointer (&s);
 }

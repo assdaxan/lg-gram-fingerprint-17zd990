@@ -3,6 +3,9 @@ foreach t : ['proto', 'tls']
   test(t, executable('test-' + t, 'test-' + t + '.c', dependencies: [core_dep, ssl]))
 endforeach
 test('match', executable('test-match', 'test-match.c', dependencies: [core_dep, match_dep]))
+test('tpm-policy', find_program('test-tpm-policy.sh'))
+test('tpm', executable('test-tpm', 'test-tpm.c', '../src/error.c',
+    include_directories: core_inc, dependencies: [glib, crypto]))
 test('compat', executable('test-compat', 'test-compat.c', dependencies: core_dep))
 if get_option('driver')
   test('session', executable('test-session', 'test-session.c', '../src/tod-geneva.c',

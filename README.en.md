@@ -7,7 +7,7 @@
 An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the LG gram **17ZD990-VX5BK**. It lets you enroll fingerprints with Ubuntu's `fprintd` and unlock a GNOME session. This is an independent community project.
 
 > [!WARNING]
-> **Read before installing.** The sensor must be paired with a matching local key. Initial pairing replaces the existing sensor key and **erases and rewrites the same version of the sensor application**. Windows Hello may stop working, and an interrupted write may leave the reader unusable. The tool cannot restore the original key. If you need to preserve the current pairing, stop after the platform check and build. The runtime `.deb` has no key or firmware programming code.
+> **Read before installing.** **TPM 2.0 registration is required.** The sensor must match the TPM-protected key. Initial pairing replaces the existing sensor key and **erases and rewrites the same version of the sensor application**. Windows Hello may stop working, and an interrupted write may leave the reader unusable. The tool cannot restore the original key. If you need to preserve the current pairing, stop after the platform check and build. The runtime `.deb` has no key or firmware programming code.
 
 ## 1. Check compatibility
 
@@ -19,8 +19,17 @@ An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the
 | Sensor application | `GF3268_GM168SEC_APP_20011` |
 | OS | Ubuntu 26.04 LTS amd64 with GNOME. Tested on 26.04.1 with kernel `7.0.0-48-generic` |
 | Fingerprint stack | Ubuntu `libfprint 1.95.1+tod1`, `fprintd 1.94.5` |
+| Key protection | TPM 2.0, `/dev/tpmrm0` and systemd 259 with TPM support |
 
-Clone the repository or unpack the source archive. Run all commands from the directory containing `README.md`. This check reads system information without opening the sensor.
+Get the `v0.4.0` source below. If you already have the source, run the platform check from the directory containing `README.md`.
+
+```bash
+git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
+cd lg-gram-fingerprint-17zd990
+git checkout --detach v0.4.0
+```
+
+This check reads system information without opening the sensor.
 
 ```bash
 ./check-system.sh
@@ -47,16 +56,17 @@ The build uses synthetic patterns and simulated devices. Look for `TOD registrat
 
 | Situation | What to do |
 | --- | --- |
-| This driver already works and you want to upgrade | Go to **step 4**. No need to repeat pairing. |
-| First installation or a fresh Ubuntu install | Follow the [first-use guide](docs/first-use.en.md). Return to **step 4** after `session=authenticated`. |
-| The reader stopped working after Windows, or you are unsure about pairing | [Check the key status](docs/troubleshooting.en.md) first. Enrolling a finger again cannot resolve a key mismatch. |
+| Already using a TPM-protected pairing | Run `sudo ./setup/tpm2.sh check`. If successful, go to **step 4**. Keep the existing pairing. |
+| Older driver using a plaintext key | **Stop before upgrading.** Follow the [legacy migration guide](docs/tpm2.en.md#legacy) first. |
+| First use on this sensor | [Register a TPM credential](docs/tpm2.en.md), then follow [first pairing](docs/first-use.en.md). Return to **step 4** after `session=authenticated`. |
+| You reinstalled Ubuntu, the reader stopped working after Windows, or you are unsure about pairing | [Check the key status](docs/troubleshooting.en.md) first. Enrolling a finger again cannot resolve a key mismatch. |
 
 <a id="install"></a>
 
 ## 4. Install and check the driver
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.3.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.4.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -91,11 +101,11 @@ sudo apt install --no-remove libpam-fprintd
 
 GNOME also supports enrollment under **Settings → System → Users → Fingerprint Login**. If a password prompt appears after you sign in, see [password at login and fingerprint on unlock](docs/troubleshooting.en.md#gnome).
 
-## Protect the existing key with TPM 2.0
+## Required TPM 2.0 registration
 
-After installing and testing the driver, you may optionally protect the current key with this laptop’s TPM. This does not rewrite the sensor. A successful migration removes the plaintext file without making a separate recovery copy. Read the precautions before clearing the TPM or replacing the motherboard.
+Starting with `0.4.0`, the driver cannot create or read a persistent plaintext key. Registration stores only an encrypted credential protected by this laptop’s TPM. The package never generates or replaces a key. There is no separate recovery copy. Clearing the TPM, replacing the board, reinstalling the OS or losing the ciphertext can make the pairing unusable.
 
-[TPM migration and checks](docs/tpm2.en.md)
+[TPM registration and checks](docs/tpm2.en.md)
 
 ## Uninstall
 
@@ -103,10 +113,12 @@ After installing and testing the driver, you may optionally protect the current 
 sudo apt remove lg-gram-fp-17zd990-compat
 ```
 
-Removal preserves the sensor key and application, local credentials, configuration and enrolled prints. It cannot restore Windows pairing. To delete your prints, use GNOME's fingerprint settings **before removing the driver**. Losing the local key may require another pairing.
+Removal preserves the sensor key and application, the TPM-encrypted credential, configuration and enrolled prints. It cannot restore Windows pairing. To delete your prints, use GNOME's fingerprint settings **before removing the driver**. Losing the encrypted credential may require another pairing.
 
 ## Test coverage and credits
 
-One laptop running `0.2.0` passed enrollment, matching, rejection of a different finger, screen unlock and use after reboot. After upgrading to `0.3.0`, we verified TPM migration, plaintext file removal, service restarts, sensor TLS authentication and matching against an existing enrollment on that machine. Reboot after TPM migration has not been tested. Other models, repeated Windows switching, suspend/resume, false acceptance rates and spoof resistance remain untested.
+On one laptop we upgraded from `0.3.0` to `0.4.0` using the existing TPM enrollment. We verified a TPM round trip with disposable data, unchanged ciphertext, absence of the legacy plaintext file, sensor TLS authentication, discovery after service restarts and matching an enrolled finger. First-use writes and recovery in `0.4.0` were tested only on a simulated sensor.
+
+Earlier `0.2.0` tests covered enrollment, rejection of a different finger, screen unlock and use after reboot. A full reboot after TPM migration, other models, repeated Windows switching, suspend/resume, false acceptance rates and spoof resistance remain untested.
 
 Based on [Viet Ngo's LG gram project](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380). [Development and tests](docs/development.md) · [Changes and credits](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT notice](LICENSES/goodix-fp-dump-MIT.txt)

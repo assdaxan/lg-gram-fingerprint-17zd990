@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  * 17ZD990 first-use maintenance only. Never linked into the installed driver. */
 #pragma once
-#include "local-key.h"
+#include "tpm-credential.h"
 #include "sensor.h"
 
 #define GV_EXPECTED_IAP "MILAN_GM168SEC_IAP_20003"
@@ -14,7 +14,6 @@ enum {
   GV_CMD_WRITE_FW = 0xf0,
 };
 
-gboolean gv_key_prepare (const char *dir, GvKey *key, GError **error);
 gboolean gv_wrap_key (const guint8 psk[32], guint8 blob[96]);
 GBytes *gv_sensor_command (GvSensor *sensor, guint8 cmd, const guint8 *payload, gsize len,
                            guint timeout_ms, GCancellable *cancel, GError **error);

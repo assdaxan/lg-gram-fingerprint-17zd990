@@ -11,7 +11,7 @@ typedef enum {
   GV_ERROR_IO,               /* spidev / gpio failure */
   GV_ERROR_PROTO,            /* unexpected or malformed reply, TLS failure */
   GV_ERROR_TIMEOUT,          /* the chip did not answer in time */
-  GV_ERROR_NOT_PROVISIONED,  /* no usable matching local credential */
+  GV_ERROR_NOT_PROVISIONED,  /* no usable matching TPM credential */
   GV_ERROR_NO_FIRMWARE,      /* app firmware not running (chip in bootloader) */
   GV_ERROR_NO_CONFIG,        /* unknown or missing sensor settings */
 } GvError;

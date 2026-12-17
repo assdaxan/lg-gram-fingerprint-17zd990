@@ -4,7 +4,7 @@
 
 ## トラブルシューティング
 
-[TPM への移行と確認手順](tpm2.ja.md)
+[TPM への登録と確認手順](tpm2.ja.md)
 
 まず自分のアカウントで `fprintd-list "$USER"` を実行します。サービスは使用していないときに終了し、必要に応じて起動します。
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | `Platform matches` が表示されない | 製品名、BIOS、GPIO と SPI のパスを確認します。別の機種では中止してください。 |
 | ビルドで `libfprint-2-tod-1` や `opencv4` が見つからない | Ubuntu 26.04 amd64 用の[ビルドに必要なパッケージ](../README.ja.md#build)、特に `libfprint-2-tod-dev` と `libopencv-dev` を確認してください。 |
-| インストール時に `No authorized local credential` または設定エラー | [初回セットアップ](first-use.ja.md)を確認します。他の機器の鍵や設定をコピーしないでください。 |
+| `A verified TPM 2.0 credential is mandatory` またはサービスの起動失敗 | `sudo ./setup/tpm2.sh check` を実行し、[TPM の手順](tpm2.ja.md)を確認してください。既存の鍵と暗号文は保持します。 |
 | `No devices available` | 指紋設定の画面を閉じ、下記の診断を行います。この機器用の他の TOD ドライバーとの同時インストールは避けてください。 |
 | `spidev buffer too small` | 作業を保存して再起動します。他のサービスが小さいバッファーで先にモジュールを読み込むと再発することがあります。使用中のモジュールを強制的に取り外さないでください。 |
 | `Device was already claimed` または `in use` | GNOME の指紋設定と他の指紋ツールを閉じてから再試行します。 |
@@ -30,8 +30,8 @@ sudo lg-gram-fp-compat session
 sudo systemctl start fprintd.service
 ```
 
-- `final_status=ok` は状態の読み出しが完了したことを示します。`matching_local_key=yes` と `session=authenticated` も確認してください。
-- `matching_local_key=no` は、鍵の不一致、ファイルがない、権限が不適切といった状態を示します。`public_key_detected=yes` はドライバーが拒否する既知の初期値です。アクセス権を緩めたり指紋を再登録したりしても解決しません。
+- `final_status=ok` は状態の読み出しが完了したことを示します。`matching_tpm_key=yes` と `session=authenticated` も確認してください。
+- `matching_tpm_key=no` は、センサーの鍵と TPM で保護した鍵の不一致を示します。`public_key_detected=yes` はドライバーが拒否する既知の初期値です。アクセス権を緩めたり指紋を再登録したりしても解決しません。
 - 鍵が一致してもセッションが失敗する場合は、設定ファイルとセンサーのバージョンを確認します。バージョンが異なる場合や原因が不明な場合は書き込みを行わないでください。
 - 詳細はローカルで `journalctl -b -u fprintd.service --no-pager -n 30` を確認します。公開の報告には[機密情報を取り除いたエラーの要約](../SECURITY.md#ja)だけを記載してください。
 

@@ -14,8 +14,13 @@ struct _GvSensor {
 };
 
 static GvKey test_key;
+static gboolean delivered;
 static void report (const char *s, double frac, gpointer u) { g_assert_true (frac >= 0 && frac <= 1); }
-gboolean __wrap_gv_key_read (const char *dir, GvKey *k, GError **e) { *k = test_key; return TRUE; }
+gboolean __wrap_gv_key_read (GvKey *k, GError **e) {
+  if (!delivered) return FALSE;
+  *k = test_key;
+  return TRUE;
+}
 void __wrap_g_usleep (gulong usec) {}
 
 gboolean gv_sensor_status (GvSensor *s, gboolean reset, char **fw, gboolean *match,
@@ -86,6 +91,15 @@ int main (int argc, char **argv)
   GvSensor dev = { .fw = GV_EXPECTED_APP };
   gboolean resume = FALSE;
   #define RUN() gv_provision (&dev, (const guint8 *)image, len, resume, report, NULL, NULL)
+  /* An absent TPM credential must block both operations before any write. */
+  g_assert_false (RUN ());
+  dev.fw = GV_EXPECTED_IAP;
+  resume = TRUE;
+  g_assert_false (RUN ());
+  g_assert_cmpint (dev.erased + dev.set_key + dev.writes, ==, 0);
+  dev.fw = GV_EXPECTED_APP;
+  resume = FALSE;
+  delivered = TRUE;
   image[0] ^= 1;
   g_assert_false (RUN ());
   g_assert_cmpint (dev.erased, ==, 0);
@@ -126,7 +140,7 @@ int main (int argc, char **argv)
   g_assert_cmpint (dev.writes, ==, 104);
   g_autofree char *sha = g_compute_checksum_for_data (G_CHECKSUM_SHA256, dev.received, dev.offset);
   g_assert_cmpstr (sha, ==, "699c5a4be00fe17ddd70db5535502d727e1dfef78c49943b1fb42af7f920779c");
-  g_print ("PASS mock: corrupted image, wrong device, rejected key, I/O failure, recovery, idempotence, full transfer\n");
+  g_print ("PASS mock: missing TPM credential, corrupted image, wrong device, rejected key, I/O failure, recovery, idempotence, full transfer\n");
   g_print ("Framed SHA256 %s\n", sha);
   return 0;
 }
