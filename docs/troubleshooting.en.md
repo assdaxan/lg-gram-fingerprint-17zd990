@@ -4,6 +4,8 @@
 
 ## Troubleshooting
 
+[TPM migration and checks](tpm2.en.md)
+
 Start with `fprintd-list "$USER"` in your own account. The service can exit when idle and start again on demand.
 
 | Symptom | What to check |
@@ -53,4 +55,4 @@ enable-fingerprint-authentication=false
 3. Save your work and reboot normally. GDM reads the configuration at startup. Forcing a GDM restart may terminate your open session.
 4. Sign in with the password, then test `Super+L` with a fingerprint. To undo, restore the previous values and reboot.
 
-There is no need to empty the keyring password or edit `/etc/pam.d/common-auth`. The package does not configure TPM integration or `sudo` authentication. [GNOME fingerprint login help](https://help.gnome.org/gnome-help/session-fingerprint.html)
+There is no need to empty the keyring password or edit `/etc/pam.d/common-auth`. [TPM protection of the sensor key](tpm2.en.md) leaves GNOME keyring and `sudo` authentication policies unchanged. [GNOME fingerprint login help](https://help.gnome.org/gnome-help/session-fingerprint.html)

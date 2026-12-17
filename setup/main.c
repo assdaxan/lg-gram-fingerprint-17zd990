@@ -59,6 +59,8 @@ execute (const char *action, const char *directory, GError **error)
   gboolean paired = FALSE, resume = g_str_equal (action, "resume");
   struct stat st;
 
+  if (gv_tpm_configured ())
+    return gv_error_false (error, GV_ERROR_IO, "TPM mode active. Use lg-gram-fp-compat check.");
   if (!gv_board_valid (spi) || lstat (spi, &st) || !S_ISCHR (st.st_mode) ||
       st.st_uid || st.st_gid || (st.st_mode & 07777) != 0600)
     return gv_error_false (error, GV_ERROR_IO, "Verified board and root-only SPI node required");

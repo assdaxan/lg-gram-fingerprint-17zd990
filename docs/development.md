@@ -13,6 +13,17 @@
 - `src/match.cpp` and `src/sigfm/` extract and compare features on the host. The enrollment data contains feature templates. Test images are generated mathematically in `tests/ridges.h`.
 - `setup/` contains the optional, uninstalled maintenance code. The standard package build explicitly turns this target off. Only `setup/prepare.py --download` fetches a vendor file. No package hook runs it.
 
+## TPM mode
+
+Starting with 0.3.0, the host can migrate an existing key with the [TPM tool](tpm2.en.md).
+The package itself never performs migration. A systemd credential is delivered to
+`fprintd.service` and a transient diagnostic unit. These two services read a
+root-only 32-byte credential from the systemd credentials directory. A missing
+or inaccessible credential in TPM mode stops authentication. The setup tool
+refuses to generate a new key in that state. Test migration only on a working,
+authorized system. Offline tests cover the read-only credential format and
+refusal paths using generated test values.
+
 ## Offline verification
 
 Install the [Ubuntu build dependencies](../README.en.md#build) first. Run the following without elevated privileges. No device access or existing pairing is required.

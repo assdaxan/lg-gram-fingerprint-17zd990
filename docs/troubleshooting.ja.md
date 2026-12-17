@@ -4,6 +4,8 @@
 
 ## トラブルシューティング
 
+[TPM への移行と確認手順](tpm2.ja.md)
+
 まず自分のアカウントで `fprintd-list "$USER"` を実行します。サービスは使用していないときに終了し、必要に応じて起動します。
 
 | 症状 | 確認すること |
@@ -53,4 +55,4 @@ enable-fingerprint-authentication=false
 3. 作業を保存し、通常の手順で再起動します。GDM は起動時に設定を読み取ります。GDM を強制的に再起動すると現在のセッションが終了することがあります。
 4. パスワードでログインし、`Super+L` で指紋認証を確認してください。元に戻すときは二つの項目を以前の設定に戻し、再起動します。
 
-キーリングのパスワードを空にしたり、`/etc/pam.d/common-auth` を直接編集したりする必要はありません。このパッケージは TPM 連携や `sudo` の認証ポリシーを設定しません。[GNOME の指紋ログインのヘルプ](https://help.gnome.org/gnome-help/session-fingerprint.html)
+キーリングのパスワードを空にしたり、`/etc/pam.d/common-auth` を直接編集したりする必要はありません。センサーの鍵の [TPM 保護](tpm2.ja.md)は GNOME キーリングや `sudo` の認証ポリシーを変更しません。 [GNOME の指紋ログインのヘルプ](https://help.gnome.org/gnome-help/session-fingerprint.html)

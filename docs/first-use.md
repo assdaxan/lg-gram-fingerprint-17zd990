@@ -1,6 +1,8 @@
 # 처음 페어링하는 경우
 
-[메인 안내](../README.md) · **한국어 (KR)** · [English (EN)](first-use.en.md) · [日本語 (JP)](first-use.ja.md)
+[메인 안내](../README.md) · **한국어 (KR)** · [English (EN)](first-use.en.md) · [日本語 (JP)](first-use.ja.md) · [TPM 2.0](tpm2.md)
+
+이미 TPM 방식으로 전환했다면 이 도구가 중단됩니다. [TPM 검사](tpm2.md)를 사용하세요.
 
 드라이버 설치와 첫 페어링은 별개입니다. 이 페이지는 **본인이 관리하는 17ZD990-VX5BK에서 센서 페어링을 바꾸기로 결정한 경우**에만 필요합니다. 이미 드라이버가 작동하면 이 절차를 건너뛰세요.
 

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "sensor.h"
 #include "hw.h"
+#include "local-key.h"
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -18,6 +19,22 @@ int main (int argc, char **argv)
     { g_printerr ("Usage: lg-gram-fp-compat check | session\n"); return 2; }
   if (geteuid () || setrlimit (RLIMIT_CORE, &none) || prctl (PR_SET_DUMPABLE, 0))
     { g_printerr ("Protected root process required\n"); return 2; }
+  if (gv_tpm_configured () &&
+      g_strcmp0 (g_getenv ("CREDENTIALS_DIRECTORY"), GV_DIAG_CRED_DIR) != 0)
+    {
+      /* The system service manager unseals the key, never the caller's shell. */
+      if (g_getenv ("LG_GRAM_FP_DIAG_CHILD"))
+        { g_printerr ("Missing systemd credential directory\n"); return 2; }
+      execl ("/usr/bin/systemd-run", "systemd-run", "--system", "--no-ask-password",
+             "--quiet", "--collect", "--wait", "--pipe", "--unit=" GV_DIAG_UNIT,
+             "--setenv=LG_GRAM_FP_DIAG_CHILD=1",
+             "--property=LimitCORE=0", "--property=MemorySwapMax=0",
+             "--property=NoNewPrivileges=yes", "--property=ProtectHome=yes",
+             "--property=LoadCredentialEncrypted=" GV_CREDENTIAL_ID ":" GV_CREDENTIAL_PATH,
+             "/usr/bin/lg-gram-fp-compat", argv[1], (char *) NULL);
+      g_printerr ("Could not start the TPM diagnostic service\n");
+      return 2;
+    }
   gboolean session = !strcmp (argv[1], "session");
   if (session && !gv_config_load (GV_CONFIG_PATH, cfg, &err)) goto fail;
   s = gv_sensor_new (node, GV_GPIOCHIP, GV_RESET_LINE, cfg, &err);

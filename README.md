@@ -2,7 +2,7 @@
 
 **한국어 (KR)** · [English (EN)](README.en.md) · [日本語 (JP)](README.ja.md)
 
-[첫 페어링](docs/first-use.md) · [문제 해결과 로그인 설정](docs/troubleshooting.md) · [보안 및 제보](SECURITY.md)
+[첫 페어링](docs/first-use.md) · [문제 해결과 로그인 설정](docs/troubleshooting.md) · [보안 및 제보](SECURITY.md) · [TPM 2.0](docs/tpm2.md)
 
 LG gram **17ZD990-VX5BK** 내장 Goodix SPI 센서를 Ubuntu의 `fprintd`에서 쓰기 위한 실험용 `libfprint` TOD 플러그인입니다. GNOME에서 지문을 등록하고 잠금 화면을 해제할 수 있습니다. LG·Goodix의 공식 제품은 아닙니다.
 
@@ -56,7 +56,7 @@ sudo apt install --no-install-recommends build-essential meson ninja-build pkg-c
 ## 4. 드라이버 설치 및 확인
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.2.1_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.3.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -91,6 +91,12 @@ sudo apt install --no-remove libpam-fprintd
 
 GNOME의 **설정 → 시스템 → 사용자 → 지문 로그인**에서도 등록할 수 있습니다. 부팅 후 비밀번호를 다시 묻는다면 [첫 로그인은 비밀번호로, 잠금 해제는 지문으로 설정하기](docs/troubleshooting.md#gnome)를 참고하세요.
 
+## TPM 2.0으로 기존 키 보호
+
+선택 사항입니다. 드라이버 설치와 지문 인증을 확인한 다음, 기존 페어링 키를 이 노트북의 TPM으로 보호할 수 있습니다. 센서에 다시 기록하지 않습니다. 성공하면 디스크의 평문 키가 삭제되고 별도 복구본은 생성되지 않습니다. TPM 초기화나 메인보드 교체 전에 주의사항을 읽어 주세요.
+
+[TPM 전환 및 확인 방법](docs/tpm2.md)
+
 ## 제거
 
 ```bash
@@ -101,6 +107,6 @@ sudo apt remove lg-gram-fp-17zd990-compat
 
 ## 검증 범위와 출처
 
-한 대에서 기존 `0.2.0` 드라이버의 등록·일치·다른 손가락 거부·잠금 해제·재부팅 후 사용을 확인했습니다. 공개용 `0.2.1`은 격리된 Ubuntu 빌드, 합성 지문과 모의 센서로 검사했습니다. 이 버전으로 실기기 재기록을 반복하지 않았습니다. 다른 기기, Windows와의 반복 전환, 절전 복귀, 오인식률이나 위조 지문 방어 성능은 검증되지 않았습니다.
+한 대에서 기존 `0.2.0`의 지문 등록·일치·다른 손가락 거부·잠금 해제·재부팅 후 사용을 확인했습니다. `0.3.0`으로 업그레이드한 뒤 TPM 전환, 평문 파일 제거, 서비스 재시작, 센서 TLS 인증 및 기존 등록 지문의 일치를 실기기에서 확인했습니다. TPM 전환 이후 재부팅 시험은 별도로 진행하지 않았습니다. 다른 기종, Windows와의 반복 전환, 절전 복귀, 오인식률과 위조 지문 방어 성능은 미검증입니다.
 
 [Viet Ngo의 LG gram 프로젝트](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380)를 기반으로 했습니다. [개발과 검증](docs/development.md) · [변경 내역과 저작권](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT 고지](LICENSES/goodix-fp-dump-MIT.txt)

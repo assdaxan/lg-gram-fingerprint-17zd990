@@ -14,6 +14,8 @@ gv_key_prepare (const char *dir, GvKey *key, GError **error)
   struct stat st;
   g_auto(GvKey) fresh = {0};
   g_autofree char *parent = g_path_get_dirname (dir);
+  if (g_str_equal (dir, GV_PRIVATE_DIR) && gv_tpm_configured ())
+    return gv_error_false (error, GV_ERROR_IO, "TPM mode active. First-use pairing is disabled.");
   if (gv_key_read (dir, key, NULL)) return TRUE;
   if (mkdir (dir, 0700) && errno != EEXIST)
     return gv_error_false (error, GV_ERROR_IO, "Cannot create private directory");

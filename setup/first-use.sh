@@ -17,6 +17,9 @@ tool="$PWD/build-setup/setup/lg-gram-fp-setup"
 diag="$PWD/build/lg-gram-fp-compat"
 [[ -x $tool && -x $diag ]] || die 'Build the runtime and the separate setup tools first.'
 base=/var/lib/lg-gram-fingerprint
+for path in /etc/credstore.encrypted/lg-gram-fp-pairing "$base/private/tpm2"; do
+    [[ ! -e $path && ! -L $path ]] || die 'TPM mode active. Use lg-gram-fp-compat check.'
+done
 dev=spi-GXFP5A8B:00
 p=/sys/bus/spi/devices/$dev
 exec 9>/run/lg-gram-fp-setup.lock

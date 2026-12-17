@@ -4,6 +4,8 @@
 
 ## 문제가 생기면
 
+[TPM 전환 및 확인 방법](tpm2.md)
+
 먼저 현재 계정에서 `fprintd-list "$USER"`를 실행하세요. 서비스가 유휴 상태에서 종료되고 요청할 때 다시 시작하는 것은 정상입니다.
 
 | 증상 | 확인할 내용 |
@@ -53,4 +55,4 @@ enable-fingerprint-authentication=false
 3. 작업을 저장하고 정상적으로 재부팅합니다. GDM은 시작할 때 설정을 읽습니다. 실행 중인 GDM을 강제로 재시작하면 열려 있는 세션이 종료될 수 있습니다.
 4. 비밀번호로 로그인한 다음 `Super+L`에서 지문을 확인합니다. 원복할 때는 두 설정을 이전 값으로 돌리고 재부팅하세요.
 
-키 모음 비밀번호를 비우거나 `/etc/pam.d/common-auth`를 직접 수정할 필요가 없습니다. TPM 연동이나 `sudo` 인증 정책 변경도 이 패키지에서 수행하지 않습니다. [GNOME 지문 로그인 도움말](https://help.gnome.org/gnome-help/session-fingerprint.html)
+키 모음 비밀번호를 비우거나 `/etc/pam.d/common-auth`를 직접 수정할 필요가 없습니다. 지문 센서의 [TPM 키 보호](tpm2.md)는 GNOME 키 모음이나 `sudo` 인증 정책을 변경하지 않습니다. [GNOME 지문 로그인 도움말](https://help.gnome.org/gnome-help/session-fingerprint.html)

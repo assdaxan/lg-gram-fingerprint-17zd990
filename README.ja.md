@@ -2,7 +2,7 @@
 
 [한국어 (KR)](README.md) · [English (EN)](README.en.md) · **日本語 (JP)**
 
-[初回ペアリング](docs/first-use.ja.md) · [トラブルシューティングとログイン設定](docs/troubleshooting.ja.md) · [セキュリティと報告](SECURITY.md#ja)
+[初回ペアリング](docs/first-use.ja.md) · [トラブルシューティングとログイン設定](docs/troubleshooting.ja.md) · [セキュリティと報告](SECURITY.md#ja) · [TPM 2.0](docs/tpm2.ja.md)
 
 LG gram **17ZD990-VX5BK** の内蔵 Goodix SPI センサーを Ubuntu の `fprintd` で使うための、実験的な `libfprint` TOD プラグインです。GNOME で指紋を登録し、画面ロックを解除できます。LG・Goodix の公式製品ではありません。
 
@@ -56,7 +56,7 @@ sudo apt install --no-install-recommends build-essential meson ninja-build pkg-c
 ## 4. ドライバーのインストールと確認
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.2.1_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.3.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -91,6 +91,12 @@ sudo apt install --no-remove libpam-fprintd
 
 GNOME の **設定 → システム → ユーザー → 指紋ログイン** でも登録できます。ログイン直後にパスワードを要求される場合は、[初回ログインにはパスワードを使い、画面ロックは指紋で解除する方法](docs/troubleshooting.ja.md#gnome)をご覧ください。
 
+## 既存の鍵を TPM 2.0 で保護する
+
+ドライバーのインストールと動作確認が終わったら、必要に応じて既存の鍵をこの機器の TPM で保護できます。センサーの書き換えはありません。成功すると平文ファイルを削除し、復旧用のコピーは作成しません。TPM のクリアやマザーボードの交換前に注意事項を確認してください。
+
+[TPM への移行と確認手順](docs/tpm2.ja.md)
+
 ## アンインストール
 
 ```bash
@@ -101,6 +107,6 @@ sudo apt remove lg-gram-fp-17zd990-compat
 
 ## 検証範囲とクレジット
 
-実機 1 台で従来の `0.2.0` による指紋登録、本人の認証、別の指の拒否、画面ロック解除、再起動後の動作を確認しました。公開用 `0.2.1` は独立した Ubuntu 環境でビルドし、合成パターンと模擬センサーで検証しました。この版の確認のために実機への再書き込みは行っていません。他機種、Windows との繰り返しの切り替え、サスペンドからの復帰、他人受入率、偽造指紋への耐性は未検証です。
+実機 1 台で従来の `0.2.0` による指紋登録、本人の認証、別の指の拒否、画面ロック解除、再起動後の動作を確認しました。`0.3.0` への更新後に TPM への移行、平文ファイルの削除、サービスの再起動、センサーとの TLS 認証、登録済みの指紋の照合を実機で確認しました。TPM 移行後の再起動は未検証です。他機種、Windows との繰り返しの切り替え、サスペンドからの復帰、他人受入率、偽造指紋への耐性も未検証です。
 
 [Viet Ngo 氏の LG gram プロジェクト](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380)をベースにしています。[開発とテスト](docs/development.md) · [変更点と著作権](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT 表示](LICENSES/goodix-fp-dump-MIT.txt)

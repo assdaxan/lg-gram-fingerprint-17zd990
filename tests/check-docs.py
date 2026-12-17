@@ -31,7 +31,7 @@ for path in guides:
                   f'{path.name} has a missing anchor in {target}')
         links += 1
 
-for group in ('README', 'docs/first-use', 'docs/troubleshooting'):
+for group in ('README', 'docs/first-use', 'docs/troubleshooting', 'docs/tpm2'):
     reference = None
     for locale in ('', '.en', '.ja'):
         path = root / (group + locale + '.md')

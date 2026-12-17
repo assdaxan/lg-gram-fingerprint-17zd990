@@ -47,6 +47,45 @@ test_permissions (void)
 }
 
 static void
+test_systemd_credential (void)
+{
+  g_autofree char *dir = g_dir_make_tmp ("lgfp-cred-XXXXXX", NULL);
+  g_autofree char *file = g_build_filename (dir, GV_CREDENTIAL_ID, NULL);
+  g_autofree char *legacy = g_build_filename (dir, GV_KEY_NAME, NULL);
+  g_auto(GvKey) key = {0};
+  char buf[32] = {42};
+  /* A valid legacy file must not satisfy a request for a service credential. */
+  g_assert_true (g_file_set_contents (legacy, buf, 32, NULL));
+  g_assert_cmpint (chmod (legacy, 0600), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  g_assert_true (g_file_set_contents (file, buf, 32, NULL));
+  g_assert_cmpint (chmod (file, 0600), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  g_assert_cmpint (chmod (file, 0400), ==, 0);
+  g_assert_cmpint (chmod (dir, 0500), ==, 0);
+  g_assert_true (gv_service_key_read (dir, &key, NULL));
+  g_assert_cmpmem (&key, sizeof key, buf, sizeof buf);
+  g_assert_cmpint (chmod (dir, 0755), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  g_assert_cmpint (key.data[0], ==, 0);
+  g_assert_cmpint (chmod (dir, 0700), ==, 0);
+  g_assert_true (g_file_set_contents (file, buf, 31, NULL));
+  g_assert_cmpint (chmod (file, 0400), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  buf[0] = 0;
+  g_assert_true (g_file_set_contents (file, buf, 32, NULL));
+  g_assert_cmpint (chmod (file, 0400), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  g_assert_cmpint (unlink (file), ==, 0);
+  g_assert_cmpint (chmod (legacy, 0400), ==, 0);
+  g_assert_cmpint (symlink (legacy, file), ==, 0);
+  g_assert_false (gv_service_key_read (dir, &key, NULL));
+  g_assert_cmpint (unlink (file), ==, 0);
+  g_assert_cmpint (unlink (legacy), ==, 0);
+  g_assert_cmpint (rmdir (dir), ==, 0);
+}
+
+static void
 test_offer (void)
 {
   guint8 h[52] = {22,3,3,0,47,1,0,0,43,3,3,[44]=0,4,0,0xae,0,0xff,1,0};
@@ -127,6 +166,7 @@ int main (int argc, char **argv)
 {
   g_test_init (&argc, &argv, NULL);
   g_test_add_func ("/compat/permissions", test_permissions);
+  g_test_add_func ("/compat/systemd-credential", test_systemd_credential);
   g_test_add_func ("/compat/tls-offer", test_offer);
   g_test_add_func ("/compat/command-filter", test_allowlist);
   g_test_add_func ("/compat/config-pin", test_config_pin);

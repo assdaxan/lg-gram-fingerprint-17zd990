@@ -59,3 +59,8 @@ fprint/
 *.pfx
 *.p12
 *.pcap*
+# Encrypted host credentials and sensor mode state
+credstore.encrypted/
+lg-gram-fp-pairing
+*.cred
+*.tpm2

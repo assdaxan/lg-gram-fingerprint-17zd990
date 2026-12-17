@@ -5,7 +5,13 @@ base=/var/lib/lg-gram-fingerprint
 for d in "$base" "$base/private"; do
     [ -d "$d" ] && [ ! -L "$d" ] && [ "$(stat -c %u:%a "$d")" = 0:700 ] || exit 0
 done
-for file in "$base/private/pairing.bin" "$base/sensor-config.bin"; do
+key=$base/private/pairing.bin
+cred=/etc/credstore.encrypted/lg-gram-fp-pairing
+mode=$base/private/tpm2
+if [ -e "$cred" ] || [ -L "$cred" ] || [ -e "$mode" ] || [ -L "$mode" ]; then
+    key=$cred
+fi
+for file in "$key" "$base/sensor-config.bin"; do
     [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c %u:%a:%h "$file")" = 0:600:1 ] || exit 0
 done
 dev=spi-GXFP5A8B:00

@@ -1,6 +1,8 @@
 # First pairing
 
-[Main guide](../README.en.md) · [한국어 (KR)](first-use.md) · **English (EN)** · [日本語 (JP)](first-use.ja.md)
+[Main guide](../README.en.md) · [한국어 (KR)](first-use.md) · **English (EN)** · [日本語 (JP)](first-use.ja.md) · [TPM 2.0](tpm2.en.md)
+
+First-use setup is blocked after TPM migration. Use the [TPM checks](tpm2.en.md) instead.
 
 Use this procedure only if you administer the 17ZD990-VX5BK and have decided to change its sensor pairing. Skip it when the driver already works.
 

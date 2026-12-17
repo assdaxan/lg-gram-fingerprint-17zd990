@@ -1,6 +1,8 @@
 # 初回ペアリング
 
-[メインガイド](../README.ja.md) · [한국어 (KR)](first-use.md) · [English (EN)](first-use.en.md) · **日本語 (JP)**
+[メインガイド](../README.ja.md) · [한국어 (KR)](first-use.md) · [English (EN)](first-use.en.md) · **日本語 (JP)** · [TPM 2.0](tpm2.ja.md)
+
+TPM 移行後は初回セットアップを実行できません。[TPM の確認手順](tpm2.ja.md)を使ってください。
 
 自分で管理している 17ZD990-VX5BK のセンサーのペアリングを変更すると決めた場合だけ行ってください。すでにこのドライバーが動作している場合、この手順は不要です。
 
