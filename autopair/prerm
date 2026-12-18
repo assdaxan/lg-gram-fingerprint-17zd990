@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    remove)
+        /usr/sbin/lg-gram-fp-autopair disable
+        ;;
+    upgrade)
+        # Do not replace a running maintenance worker.
+        if [ -e /run/lg-gram-fp-setup.lock ]; then
+            exec 9</run/lg-gram-fp-setup.lock
+            flock -n 9 || { echo 'Wait for sensor maintenance to finish.' >&2; exit 1; }
+        fi
+        ;;
+esac

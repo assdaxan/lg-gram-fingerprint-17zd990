@@ -130,6 +130,8 @@ units (void)
   g_assert_true (trusted_unit (GV_DAEMON_CRED_DIR));
   g_assert_true (trusted_unit (GV_DIAG_CRED_DIR));
   g_assert_true (trusted_unit (GV_SETUP_CRED_DIR));
+  g_assert_true (trusted_unit (GV_AUTOPAIR_CRED_DIR));
+  g_assert_false (trusted_unit (GV_AUTOPAIR_CRED_DIR "/.."));
   g_assert_false (trusted_unit (NULL));
   g_assert_false (trusted_unit ("/tmp"));
   g_assert_false (trusted_unit (GV_SETUP_CRED_DIR "/.."));

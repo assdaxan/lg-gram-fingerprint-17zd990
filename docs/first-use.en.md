@@ -7,13 +7,13 @@
 Use this procedure only if you administer the 17ZD990-VX5BK and have decided to change its sensor pairing. Skip it when the driver already works.
 
 > [!CAUTION]
-> Pairing erases the sensor application, registers the TPM-protected key on the sensor, then reinstalls the same `20011` application. It cannot back up or restore your original Windows key. Windows Hello may stop working. Using the reader in Windows may change its pairing again. Switching between operating systems has not been tested on this laptop. An interrupted write may disable the sensor and require manufacturer support.
+> Pairing erases the sensor application, registers the TPM-protected key on the sensor, then reinstalls the same `20011` application. It cannot back up or restore your original Windows key. Windows Hello may stop working. Using the reader in Windows may change its pairing again. Repeated switching between operating systems remains untested. An interrupted write may disable the sensor and require manufacturer support.
 
 ## 1. Prepare and check status
 
 - Complete the [platform check and package build](../README.en.md). Run all commands from the repository root.
 - Check that you can log in with your Ubuntu password. For dual boot, also have an alternative way to log in to Windows.
-- Plug in the charger, keep the lid open and charge the battery to at least 30%. Make sure there is no pending shutdown or restart.
+- A write requires at least 30% battery on AC or 50% on battery power. AC power is recommended. Keep the lid open and ensure there is no scheduled shutdown or restart.
 - Review anything you will run as root, especially the [wrapper](../setup/first-use.sh) and [confirmation logic](../setup/main.c). Build without `sudo`.
 
 ```bash

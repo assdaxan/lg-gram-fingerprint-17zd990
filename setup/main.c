@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  * Explicit first-use maintenance, based on the 17ZD990 port of lg-gram-fingerprint-linux.
  * No fingerprint capture. No user-supplied key, key export or unattended mode. */
-#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
@@ -11,17 +10,6 @@
 #include "error.h"
 #include "hw.h"
 #include "maintenance.h"
-
-static gboolean
-on_ac (void)
-{
-  g_autofree char *ac = NULL, *bat = NULL;
-  guint64 capacity = 0;
-  return g_file_get_contents ("/sys/class/power_supply/ADP1/online", &ac, NULL, NULL) &&
-    g_str_equal (g_strstrip (ac), "1") &&
-    g_file_get_contents ("/sys/class/power_supply/CMB0/capacity", &bat, NULL, NULL) &&
-    g_ascii_string_to_unsigned (g_strstrip (bat), 10, 30, 100, &capacity, NULL);
-}
 
 static void
 progress (const char *step, double fraction, gpointer unused)
@@ -38,7 +26,7 @@ confirm (gboolean resume)
     return FALSE;
   g_printerr ("WARNING: This replaces the sensor pairing and rewrites the 20011 app.\n"
               "There is no automatic rollback. Windows Hello may stop working.\n"
-              "Loss of power may disable the reader. Keep the lid open and AC connected.\n"
+              "Loss of power may disable the reader. Keep the lid open. AC power is recommended.\n"
               "기존 페어링을 교체하고 20011 앱을 다시 씁니다. 자동 복구할 수 없습니다.\n"
               "Windows Hello 또는 센서가 작동하지 않을 수 있습니다.\n"
               "センサーの鍵と 20011 アプリを書き直します。元の鍵は復元できません。\n"
@@ -56,6 +44,7 @@ execute (const char *action, const char *directory, GError **error)
   guint8 cfg[GV_CFG_SIZE] = {0};
   gsize len = 0;
   gboolean paired = FALSE, resume = g_str_equal (action, "resume");
+  GvPairingId previous = {0};
   struct stat st;
 
   if (g_strcmp0 (g_getenv ("CREDENTIALS_DIRECTORY"), GV_SETUP_CRED_DIR))
@@ -64,7 +53,7 @@ execute (const char *action, const char *directory, GError **error)
       st.st_uid || st.st_gid || (st.st_mode & 07777) != 0600)
     return gv_error_false (error, GV_ERROR_IO, "Verified board and root-only SPI node required");
   sensor = gv_sensor_new (spi, GV_GPIOCHIP, GV_RESET_LINE, cfg, error);
-  if (!sensor || !gv_sensor_status (sensor, TRUE, &fw, &paired, NULL, error))
+  if (!sensor || !gv_maintenance_status (sensor, TRUE, &fw, &paired, &previous, error))
     return FALSE;
   if (!g_str_equal (fw, GV_EXPECTED_APP) && !g_str_equal (fw, GV_EXPECTED_IAP))
     return gv_error_false (error, GV_ERROR_PROTO, "Unsupported sensor version");
@@ -89,25 +78,18 @@ execute (const char *action, const char *directory, GError **error)
       g_print ("Matching key already present. Skipping sensor writes.\n");
       return TRUE;
     }
-  if (!on_ac ())
-    return gv_error_false (error, GV_ERROR_IO, "AC power and at least 30 percent battery required");
+  if (!gv_write_power_ok ())
+    return gv_error_false (error, GV_ERROR_IO, "Need 30 percent on AC or 50 percent on battery");
   if (!confirm (resume))
     return gv_error_false (error, GV_ERROR_IO, "Cancelled before changing the sensor");
-  if (!on_ac ())
+  if (!gv_write_power_ok ())
     return gv_error_false (error, GV_ERROR_IO, "Power conditions changed");
   g_clear_pointer (&sensor, gv_sensor_free);
   sensor = gv_sensor_new (spi, GV_GPIOCHIP, GV_RESET_LINE, cfg, error);
   if (!sensor)
     return FALSE;
-  sigset_t block;
-  sigemptyset (&block);
-  sigaddset (&block, SIGINT);
-  sigaddset (&block, SIGTERM);
-  sigaddset (&block, SIGHUP);
-  sigaddset (&block, SIGPIPE);
-  if (sigprocmask (SIG_BLOCK, &block, NULL))
-    return gv_error_false (error, GV_ERROR_IO, "Signal protection failed");
-  return gv_provision (sensor, (guint8 *) image, len, resume, progress, NULL, error);
+  return gv_provision (sensor, (guint8 *) image, len, resume, resume ? NULL : &previous,
+                       gv_prepare_write, progress, NULL, error);
 }
 
 int

@@ -1,0 +1,74 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Explicit opt-in for a currently working Ubuntu pairing. No flash at enable time.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin LC_ALL=C
+umask 077
+ulimit -c 0
+(( EUID == 0 )) || { echo 'Administrator privileges required.' >&2; exit 1; }
+# shellcheck source=autopair/common.sh
+source /usr/lib/lg-gram-fp-17zd990-autopair/common.sh
+
+case "${1:-}:$#" in
+    status:1)
+        if systemctl is-enabled --quiet "$unit"; then echo 'boot=enabled'; else echo 'boot=disabled'; fi
+        if exists "$state/pending"; then echo 'pending=yes (manual checks required)'; else echo 'pending=no'; fi
+        if exists "$runtime/attempted"; then echo 'attempted_this_boot=yes'; else echo 'attempted_this_boot=no'; fi
+        if safe_dir "$base" && safe_dir /etc/credstore.encrypted && safe_file "$cred" && authorization_matches; then
+            echo 'authorization=current'
+        else
+            echo 'authorization=missing-or-changed'
+        fi
+        if safe_dir "$base" && safe_dir "$state" && verify_file "$state/firmware.bin" 26456 "$firmware_sha"; then
+            echo 'image=verified'
+        else
+            echo 'image=not-ready'
+        fi
+        ;;
+    enable:2)
+        [[ $2 == /* && -f $2/firmware.bin && ! -L $2/firmware.bin ]] ||
+            fail 'Use the absolute path of the prepared directory.'
+        acquire_lock
+        validate_installation
+        if ! exists "$state"; then install -d -m0700 -o root -g root "$state"; fi
+        safe_dir "$state" || fail 'Unsafe autopair directory.'
+        tmp=$(mktemp -d "$state/.stage.XXXXXXXX")
+        cleanup() {
+            local file
+            for file in "$tmp/firmware.bin" "$tmp/authorized"; do
+                if [[ -f $file ]]; then unlink "$file"; fi
+            done
+            rmdir "$tmp"
+        }
+        trap cleanup EXIT
+        head -c 26457 -- "$2/firmware.bin" > "$tmp/firmware.bin"
+        verify_file "$tmp/firmware.bin" 26456 "$firmware_sha" || fail 'Wrong sensor image.'
+        if exists "$state/pending"; then
+            safe_file "$state/pending" || fail 'Unsafe pending marker.'
+        fi
+        # Verify the existing key end-to-end before authorizing unattended use.
+        seal_stamp > "$tmp/authorized"
+        idle_sensor || fail 'Close fingerprint settings and wait for fprintd to go idle.'
+        /usr/bin/lg-gram-fp-compat session || fail 'A working TPM pairing is required.'
+        seal_stamp | cmp -s - "$tmp/authorized" || fail 'TPM credential changed.'
+        mv -fT -- "$tmp/firmware.bin" "$state/firmware.bin"
+        mv -fT -- "$tmp/authorized" "$state/authorized"
+        if exists "$state/pending"; then unlink "$state/pending"; fi
+        sync -f "$state"
+        systemctl enable "$unit"
+        echo 'Automatic repair enabled for subsequent boots. No sensor writes during activation.'
+        ;;
+    disable:1)
+        acquire_lock
+        systemctl disable "$unit"
+        if exists "$state"; then
+            if ! safe_dir "$base" || ! safe_dir "$state"; then fail 'Unsafe state directory.'; fi
+            for file in "$state/authorized" "$state/firmware.bin"; do
+                if exists "$file"; then unlink "$file"; fi
+            done
+            if ! exists "$state/pending"; then rmdir --ignore-fail-on-non-empty "$state"; fi
+        fi
+        echo 'Automatic repair disabled. Existing credentials, fingerprints and sensor are unchanged.'
+        ;;
+    *) fail 'Usage: lg-gram-fp-autopair enable DIRECTORY | status | disable' ;;
+esac

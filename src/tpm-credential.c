@@ -31,6 +31,7 @@ trusted_unit (const char *dir)
 {
   return !g_strcmp0 (dir, GV_DAEMON_CRED_DIR) ||
          !g_strcmp0 (dir, GV_DIAG_CRED_DIR) ||
+         !g_strcmp0 (dir, GV_AUTOPAIR_CRED_DIR) ||
          !g_strcmp0 (dir, GV_SETUP_CRED_DIR);
 }
 
@@ -91,13 +92,20 @@ gv_key_read (GvKey *key, GError **error)
 }
 
 gboolean
-gv_key_matches (const GvKey *key, const guint8 *hash)
+gv_key_compare (const GvKey *key, const guint8 *hash, gboolean *matches)
 {
   guint8 want[32] = {0};
   unsigned int n = 0;
-  gboolean match = CRYPTO_memcmp (key->data, (guint8[32]) {0}, 32) != 0 &&
-                   EVP_Digest (key->data, 32, want, &n, EVP_sha256 (), NULL) == 1 &&
-                   n == 32 && CRYPTO_memcmp (want, hash, 32) == 0;
+  gboolean ok = CRYPTO_memcmp (key->data, (guint8[32]) {0}, 32) != 0 &&
+                EVP_Digest (key->data, 32, want, &n, EVP_sha256 (), NULL) == 1 && n == 32;
+  *matches = ok && CRYPTO_memcmp (want, hash, 32) == 0;
   OPENSSL_cleanse (want, sizeof want);
-  return match;
+  return ok;
+}
+
+gboolean
+gv_key_matches (const GvKey *key, const guint8 *hash)
+{
+  gboolean matches = FALSE;
+  return gv_key_compare (key, hash, &matches) && matches;
 }

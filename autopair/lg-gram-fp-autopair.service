@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+[Unit]
+Description=LG gram 17ZD990 TPM pairing check and opt-in sensor repair
+Documentation=man:systemd-inhibit(1)
+Wants=systemd-logind.service
+After=systemd-logind.service systemd-udev-trigger.service tpm2.target systemd-tmpfiles-setup.service
+Before=fprintd.service
+ConditionPathExists=/var/lib/lg-gram-fingerprint/autopair/authorized
+ConditionPathExists=/usr/lib/lg-gram-fp-17zd990-compat/bind
+RequiresMountsFor=/var/lib/lg-gram-fingerprint
+
+[Service]
+Type=oneshot
+Restart=no
+# Let a running transfer finish. The SPI transactions have their own timeouts.
+TimeoutStartSec=infinity
+TimeoutStopSec=20min
+UMask=0077
+LoadCredentialEncrypted=lg-gram-fp-pairing:/etc/credstore.encrypted/lg-gram-fp-pairing
+LimitCORE=0
+MemorySwapMax=0
+RuntimeDirectory=lg-gram-fp-autopair
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/lg-gram-fingerprint/autopair
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+DevicePolicy=closed
+DeviceAllow=char-spi rw
+DeviceAllow=char-gpiochip rw
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:shutdown:idle:handle-lid-switch --mode=block --who=lg-gram-fp "--why=LG gram 17ZD990 sensor maintenance" /usr/lib/lg-gram-fp-17zd990-autopair/run
+
+[Install]
+WantedBy=multi-user.target

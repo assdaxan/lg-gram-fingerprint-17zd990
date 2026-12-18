@@ -2,7 +2,7 @@
 
 [한국어 (KR)](README.md) · [English (EN)](README.en.md) · **日本語 (JP)**
 
-[初回ペアリング](docs/first-use.ja.md) · [トラブルシューティングとログイン設定](docs/troubleshooting.ja.md) · [セキュリティと報告](SECURITY.md#ja) · [TPM 2.0](docs/tpm2.ja.md)
+[初回ペアリング](docs/first-use.ja.md) · [トラブルシューティングとログイン設定](docs/troubleshooting.ja.md) · [セキュリティと報告](SECURITY.md#ja) · [TPM 2.0](docs/tpm2.ja.md) · [起動時の自動再ペアリング](docs/autopair.ja.md)
 
 LG gram **17ZD990-VX5BK** の内蔵 Goodix SPI センサーを Ubuntu の `fprintd` で使うための、実験的な `libfprint` TOD プラグインです。GNOME で指紋を登録し、画面ロックを解除できます。LG・Goodix の公式製品ではありません。
 
@@ -21,12 +21,12 @@ LG gram **17ZD990-VX5BK** の内蔵 Goodix SPI センサーを Ubuntu の `fprin
 | 指紋認証 | Ubuntu `libfprint 1.95.1+tod1`、`fprintd 1.94.5` |
 | 鍵の保護 | TPM 2.0、`/dev/tpmrm0`、TPM 対応の systemd 259 |
 
-次のコマンドで `v0.4.0` のソースを取得します。既に取得済みの場合は、`README.md` のあるディレクトリから機種の確認に進んでください。
+次のコマンドで `v0.5.0` のソースを取得します。既に取得済みの場合は、`README.md` のあるディレクトリから機種の確認に進んでください。
 
 ```bash
 git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
 cd lg-gram-fingerprint-17zd990
-git checkout --detach v0.4.0
+git checkout --detach v0.5.0
 ```
 
 この確認はシステム情報を読み取るだけで、センサーを開きません。
@@ -66,7 +66,7 @@ sudo apt install --no-install-recommends build-essential meson ninja-build pkg-c
 ## 4. ドライバーのインストールと確認
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.4.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -107,7 +107,13 @@ GNOME の **設定 → システム → ユーザー → 指紋ログイン** �
 
 [TPM への登録と確認手順](docs/tpm2.ja.md)
 
+## 起動時の自動再ペアリング
+
+Windows の使用後に鍵が変わる場合は[オプションパッケージ](docs/autopair.ja.md)を参照してください。初期状態では無効です。有効にすると、起動時に同じ不一致を 2 回確認した場合だけ、既存の TPM の鍵をセンサーに登録し、同じアプリを書き直します。Windows Hello に影響することがあります。バッテリー残量は AC 接続時 30% 以上、バッテリー駆動時 50% 以上が必要です。
+
 ## アンインストール
+
+利用中の場合は先に[自動再ペアリングを無効化](docs/autopair.ja.md)してください。
 
 ```bash
 sudo apt remove lg-gram-fp-17zd990-compat
@@ -117,8 +123,8 @@ sudo apt remove lg-gram-fp-17zd990-compat
 
 ## 検証範囲とクレジット
 
-実機 1 台で `0.3.0` の TPM 登録を維持したまま `0.4.0` に更新しました。試験用乱数の TPM 暗号化・復号、暗号文が変わっていないこと、旧平文鍵ファイルがないこと、センサーの TLS 認証、サービス再起動後の認識、登録済み指紋の照合を確認しました。`0.4.0` の初回書き込みと復旧は模擬センサーのみで試験しました。
+実機 1 台で Windows の使用後にセンサーと Ubuntu の TPM の鍵が一致しなくなる現象を確認しました。`0.4.0` で同じ TPM の鍵と同じバージョンのアプリを使って手動で再ペアリングした後、登録済みの指紋で認証できました。Windows で鍵が変わった正確な時点と原因は確認できていません。
 
-旧版 `0.2.0` では指紋登録、別の指の拒否、画面ロック解除、再起動後の動作を確認しました。TPM 移行後の本体の再起動、他機種、Windows との繰り返しの切り替え、サスペンドからの復帰、他人受入率、偽造指紋への耐性は未検証です。
+`0.5.0` では自動機能を有効にして実機でサービスを直接起動し、鍵の一致、書き込み 0 回、TPM 暗号文の維持、登録済み指紋の認証成功を確認しました。自動書き込みと中断後の復旧は模擬センサーで試験しました。この版での電源投入からの起動、Windows との繰り返しの切り替え、他機種、サスペンドからの復帰、他人受入率、偽造指紋への耐性は未検証です。
 
 [Viet Ngo 氏の LG gram プロジェクト](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380)をベースにしています。[開発とテスト](docs/development.md) · [変更点と著作権](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT 表示](LICENSES/goodix-fp-dump-MIT.txt)

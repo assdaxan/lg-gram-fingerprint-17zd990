@@ -2,7 +2,7 @@
 
 [User guide](../README.en.md) · [한국어 (KR)](tpm2.md) · **English (EN)** · [日本語 (JP)](tpm2.ja.md)
 
-Version `0.4.0` requires TPM 2.0 registration. This protects the Ubuntu pairing key. It does not modify the sensor, write firmware or enroll fingerprints. Keep a working password login. Review the [registration tool](../setup/tpm2.sh) and [checks](../packaging/tpm-guard.sh) before running them from the repository root.
+TPM 2.0 registration is required since `0.4.0`. It protects the Ubuntu pairing key without modifying the sensor, writing firmware or enrolling fingerprints. Keep a working password login. Review the [registration tool](../setup/tpm2.sh) and [checks](../packaging/tpm-guard.sh) before running them from the repository root.
 
 > [!WARNING]
 > **There is no separate recovery copy.** Clearing the TPM or replacing the motherboard can make the key inaccessible even if you keep the ciphertext. Reinstalling the OS can erase the ciphertext. If you have used this driver before, check the existing registration first.

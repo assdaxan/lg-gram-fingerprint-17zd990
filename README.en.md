@@ -2,7 +2,7 @@
 
 [한국어 (KR)](README.md) · **English (EN)** · [日本語 (JP)](README.ja.md)
 
-[First pairing](docs/first-use.en.md) · [Troubleshooting and login settings](docs/troubleshooting.en.md) · [Security and reports](SECURITY.md#en) · [TPM 2.0](docs/tpm2.en.md)
+[First pairing](docs/first-use.en.md) · [Troubleshooting and login settings](docs/troubleshooting.en.md) · [Security and reports](SECURITY.md#en) · [TPM 2.0](docs/tpm2.en.md) · [Optional pairing repair at boot](docs/autopair.en.md)
 
 An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the LG gram **17ZD990-VX5BK**. It lets you enroll fingerprints with Ubuntu's `fprintd` and unlock a GNOME session. This is an independent community project.
 
@@ -21,12 +21,12 @@ An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the
 | Fingerprint stack | Ubuntu `libfprint 1.95.1+tod1`, `fprintd 1.94.5` |
 | Key protection | TPM 2.0, `/dev/tpmrm0` and systemd 259 with TPM support |
 
-Get the `v0.4.0` source below. If you already have the source, run the platform check from the directory containing `README.md`.
+Get the `v0.5.0` source below. If you already have the source, run the platform check from the directory containing `README.md`.
 
 ```bash
 git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
 cd lg-gram-fingerprint-17zd990
-git checkout --detach v0.4.0
+git checkout --detach v0.5.0
 ```
 
 This check reads system information without opening the sensor.
@@ -66,7 +66,7 @@ The build uses synthetic patterns and simulated devices. Look for `TOD registrat
 ## 4. Install and check the driver
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.4.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -107,7 +107,13 @@ Starting with `0.4.0`, the driver cannot create or read a persistent plaintext k
 
 [TPM registration and checks](docs/tpm2.en.md)
 
+## Optional pairing repair at boot
+
+If the sensor pairing changes after using Windows, see the [optional package](docs/autopair.en.md). It is off by default. Once enabled, two identical mismatches at boot trigger a rewrite of the same app using your existing TPM key. This can disrupt Windows Hello. Writes require at least 30% battery on AC or 50% on battery power.
+
 ## Uninstall
+
+If you opted in, [disable automatic repair](docs/autopair.en.md) first.
 
 ```bash
 sudo apt remove lg-gram-fp-17zd990-compat
@@ -117,8 +123,8 @@ Removal preserves the sensor key and application, the TPM-encrypted credential, 
 
 ## Test coverage and credits
 
-On one laptop we upgraded from `0.3.0` to `0.4.0` using the existing TPM enrollment. We verified a TPM round trip with disposable data, unchanged ciphertext, absence of the legacy plaintext file, sensor TLS authentication, discovery after service restarts and matching an enrolled finger. First-use writes and recovery in `0.4.0` were tested only on a simulated sensor.
+On one laptop the sensor pairing no longer matched the Ubuntu TPM credential after the reader was used in Windows. Manual re-pairing in `0.4.0` with the same TPM key and app version restored authentication with the existing enrollment. The exact cause and timing of the change in Windows remain unknown.
 
-Earlier `0.2.0` tests covered enrollment, rejection of a different finger, screen unlock and use after reboot. A full reboot after TPM migration, other models, repeated Windows switching, suspend/resume, false acceptance rates and spoof resistance remain untested.
+In `0.5.0` we enabled the optional service and started it directly on that laptop. It reported a match with zero sensor writes, the encrypted credential was unchanged, and the existing print verified. Automatic writes and interrupted recovery were simulated. We have not tested a cold boot on this version, repeated Windows switching, other models, suspend/resume, false acceptance rates or spoof resistance.
 
 Based on [Viet Ngo's LG gram project](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380). [Development and tests](docs/development.md) · [Changes and credits](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT notice](LICENSES/goodix-fp-dump-MIT.txt)

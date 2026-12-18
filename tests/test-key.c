@@ -47,7 +47,12 @@ test_key_match (void)
   g_assert_true (gv_key_matches (&key, digest));
   digest[0] ^= 1;
   g_assert_false (gv_key_matches (&key, digest));
+  gboolean matches = TRUE;
+  g_assert_true (gv_key_compare (&key, digest, &matches));
+  g_assert_false (matches);
   gv_key_clear (&key);
+  g_assert_false (gv_key_compare (&key, digest, &matches));
+  g_assert_false (matches);
   g_assert_cmpmem (&key, sizeof key, ((guint8[32]) {0}), sizeof key);
 }
 

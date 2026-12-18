@@ -1,6 +1,6 @@
 # Modified 2026-12-18 for the 17ZD990 port. See NOTICE.
 project('lg-gram-fingerprint', 'c', 'cpp',
-  version: '0.4.0',
+  version: '0.5.0',
   license: 'LGPL-2.1-or-later',
   meson_version: '>= 0.62',
   default_options: ['c_std=gnu11', 'cpp_std=c++17', 'warning_level=2', 'werror=true',

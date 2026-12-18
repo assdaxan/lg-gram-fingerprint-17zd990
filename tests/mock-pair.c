@@ -2,6 +2,8 @@
  * No hardware or persistent keys. A simulated MCU checks the staged image,
  * the fresh-key envelope and refusal paths. No device I/O linked here. */
 #include <glib.h>
+#include <glib/gstdio.h>
+#include <unistd.h>
 #include "hw.h"
 #include "maintenance.h"
 
@@ -9,12 +11,18 @@ struct _GvSensor {
   const char *fw;
   gboolean paired, reject, fail_io;
   int erased, writes, set_key;
+  int reads, fail_read, change_read, match_read, wrong_version;
+  gboolean blank_id;
   gsize offset;
   guint8 received[GV_FIRMWARE_SIZE + 8];
 };
 
 static GvKey test_key;
 static gboolean delivered;
+static gboolean safe_power = TRUE, guard_ok = TRUE;
+static guint guard_calls;
+gboolean gv_write_power_ok (void) { return safe_power; }
+static gboolean guard (gpointer data, GError **error) { guard_calls++; return guard_ok; }
 static void report (const char *s, double frac, gpointer u) { g_assert_true (frac >= 0 && frac <= 1); }
 gboolean __wrap_gv_key_read (GvKey *k, GError **e) {
   if (!delivered) return FALSE;
@@ -23,11 +31,15 @@ gboolean __wrap_gv_key_read (GvKey *k, GError **e) {
 }
 void __wrap_g_usleep (gulong usec) {}
 
-gboolean gv_sensor_status (GvSensor *s, gboolean reset, char **fw, gboolean *match,
-                            GCancellable *c, GError **e)
+gboolean gv_maintenance_status (GvSensor *s, gboolean reset, char **fw, gboolean *match,
+                               GvPairingId *id, GError **e)
 {
-  *fw = g_strdup (s->fw);
-  *match = s->paired;
+  s->reads++;
+  if (s->fail_read == s->reads) return FALSE;
+  *fw = g_strdup (s->wrong_version == s->reads ? "unknown" : s->fw);
+  *match = s->paired || s->match_read == s->reads;
+  if (id)
+    *id = (GvPairingId) {{s->blank_id ? 0 : s->reads == s->change_read ? 7 : 1}};
   return TRUE;
 }
 
@@ -90,7 +102,8 @@ int main (int argc, char **argv)
   for (int i = 0; i < 32; ++i) test_key.data[i] = i;
   GvSensor dev = { .fw = GV_EXPECTED_APP };
   gboolean resume = FALSE;
-  #define RUN() gv_provision (&dev, (const guint8 *)image, len, resume, report, NULL, NULL)
+  GvPairingId initial = {{1}};
+  #define RUN() gv_provision (&dev, (const guint8 *)image, len, resume, resume ? NULL : &initial, guard, report, NULL, NULL)
   /* An absent TPM credential must block both operations before any write. */
   g_assert_false (RUN ());
   dev.fw = GV_EXPECTED_IAP;
@@ -142,5 +155,80 @@ int main (int argc, char **argv)
   g_assert_cmpstr (sha, ==, "699c5a4be00fe17ddd70db5535502d727e1dfef78c49943b1fb42af7f920779c");
   g_print ("PASS mock: missing TPM credential, corrupted image, wrong device, rejected key, I/O failure, recovery, idempotence, full transfer\n");
   g_print ("Framed SHA256 %s\n", sha);
+  #define AUTO() gv_autopair (&dev, (const guint8 *) image, len, guard, NULL, NULL)
+  #define FRESH(...) dev = (GvSensor){ .fw = GV_EXPECTED_APP, __VA_ARGS__ }; guard_calls = 0
+  #define UNTOUCHED() g_assert_cmpint (dev.erased + dev.set_key + dev.writes, ==, 0)
+  FRESH (.paired = TRUE);
+  g_assert_true (AUTO ());
+  UNTOUCHED ();
+  g_assert_cmpuint (guard_calls, ==, 0);
+  FRESH ();
+  dev.fw = GV_EXPECTED_IAP;
+  g_assert_false (AUTO ());
+  UNTOUCHED ();
+  for (int read = 1; read <= 2; ++read)
+    {
+      FRESH (.fail_read = read);
+      g_assert_false (AUTO ());
+      UNTOUCHED ();
+      FRESH (.wrong_version = read);
+      g_assert_false (AUTO ());
+      UNTOUCHED ();
+    }
+  FRESH (.blank_id = TRUE);
+  g_assert_false (AUTO ());
+  UNTOUCHED ();
+  FRESH (.change_read = 2);
+  g_assert_false (AUTO ());
+  UNTOUCHED ();
+  FRESH (.match_read = 2);
+  g_assert_true (AUTO ());
+  UNTOUCHED ();
+  FRESH ();
+  delivered = FALSE;
+  g_assert_false (AUTO ());
+  delivered = TRUE;
+  UNTOUCHED ();
+  image[0] ^= 1;
+  g_assert_false (AUTO ());
+  image[0] ^= 1;
+  UNTOUCHED ();
+  safe_power = FALSE;
+  g_assert_true (AUTO ());
+  safe_power = TRUE;
+  UNTOUCHED ();
+  g_assert_cmpuint (guard_calls, ==, 0);
+  guard_ok = FALSE;
+  g_assert_false (AUTO ());
+  UNTOUCHED ();
+  g_assert_cmpuint (guard_calls, ==, 1);
+  guard_ok = TRUE;
+  FRESH (.fail_io = TRUE);
+  g_assert_false (AUTO ());
+  g_assert_cmpuint (guard_calls, ==, 1);
+  g_assert_cmpint (dev.erased, ==, 1);
+  g_assert_cmpint (dev.writes, ==, 3);
+  FRESH ();
+  g_assert_true (AUTO ());
+  g_assert_true (AUTO ());
+  g_assert_true (dev.paired);
+  g_assert_cmpuint (guard_calls, ==, 1);
+  g_assert_cmpint (dev.erased, ==, 1);
+  g_assert_cmpint (dev.set_key, ==, 1);
+  g_assert_cmpint (dev.writes, ==, 104);
+
+  g_autofree char *dir = g_dir_make_tmp ("lgfp-claim-XXXXXX", NULL);
+  g_assert_nonnull (dir);
+  g_autofree char *boot = g_build_filename (dir, "boot", NULL);
+  g_autofree char *pending = g_build_filename (dir, "pending", NULL);
+  g_assert_true (gv_reserve_attempt (boot, pending, NULL));
+  g_assert_false (gv_reserve_attempt (boot, pending, NULL));
+  g_assert_cmpint (unlink (boot), ==, 0);  /* reboot after interruption */
+  g_assert_false (gv_reserve_attempt (boot, pending, NULL));
+  g_assert_cmpint (unlink (pending), ==, 0);
+  g_assert_false (gv_reserve_attempt (boot, pending, NULL));
+  g_assert_cmpint (unlink (boot), ==, 0);
+  g_assert_cmpint (rmdir (dir), ==, 0);
+  g_print ("PASS autopair: stable mismatch only, power gates, 104 blocks, guards across boots\n");
   return 0;
 }

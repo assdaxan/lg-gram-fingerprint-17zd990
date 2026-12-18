@@ -2,7 +2,7 @@
 
 **한국어 (KR)** · [English (EN)](README.en.md) · [日本語 (JP)](README.ja.md)
 
-[첫 페어링](docs/first-use.md) · [문제 해결과 로그인 설정](docs/troubleshooting.md) · [보안 및 제보](SECURITY.md) · [TPM 2.0](docs/tpm2.md)
+[첫 페어링](docs/first-use.md) · [문제 해결과 로그인 설정](docs/troubleshooting.md) · [보안 및 제보](SECURITY.md) · [TPM 2.0](docs/tpm2.md) · [부팅 시 자동 재페어링](docs/autopair.md)
 
 LG gram **17ZD990-VX5BK** 내장 Goodix SPI 센서를 Ubuntu의 `fprintd`에서 쓰기 위한 실험용 `libfprint` TOD 플러그인입니다. GNOME에서 지문을 등록하고 잠금 화면을 해제할 수 있습니다. LG·Goodix의 공식 제품은 아닙니다.
 
@@ -21,12 +21,12 @@ LG gram **17ZD990-VX5BK** 내장 Goodix SPI 센서를 Ubuntu의 `fprintd`에서 
 | 지문 서비스 | Ubuntu `libfprint 1.95.1+tod1`, `fprintd 1.94.5` |
 | 키 보호 | TPM 2.0, `/dev/tpmrm0`, TPM 지원 systemd 259 |
 
-아래 명령으로 `v0.4.0` 소스를 받습니다. 이미 소스를 받았다면 `README.md`가 있는 폴더에서 바로 시스템 확인으로 넘어가세요.
+아래 명령으로 `v0.5.0` 소스를 받습니다. 이미 소스를 받았다면 `README.md`가 있는 폴더에서 바로 시스템 확인으로 넘어가세요.
 
 ```bash
 git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
 cd lg-gram-fingerprint-17zd990
-git checkout --detach v0.4.0
+git checkout --detach v0.5.0
 ```
 
 다음 검사는 시스템 정보를 읽기만 하며 센서를 열지 않습니다.
@@ -66,7 +66,7 @@ sudo apt install --no-install-recommends build-essential meson ninja-build pkg-c
 ## 4. 드라이버 설치 및 확인
 
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.4.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.0_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -107,7 +107,13 @@ GNOME의 **설정 → 시스템 → 사용자 → 지문 로그인**에서도 �
 
 [TPM 등록 및 확인 방법](docs/tpm2.md)
 
+## 부팅 시 자동 재페어링
+
+Windows 사용 후 키가 자주 달라지면 [선택 패키지 안내](docs/autopair.md)를 확인하세요. 기본값은 꺼짐입니다. 직접 켜면 부팅 때 키가 두 번 연속 같은 값으로 불일치할 경우 기존 TPM 키를 센서에 적용하고 같은 앱을 다시 씁니다. Windows Hello에 영향이 있을 수 있습니다. 충전기 연결 시 배터리 30% 이상, 배터리 사용 시 50% 이상이 필요합니다.
+
 ## 제거
+
+이 기능을 사용 중이면 먼저 [자동 재페어링 끄기](docs/autopair.md)를 따르세요.
 
 ```bash
 sudo apt remove lg-gram-fp-17zd990-compat
@@ -117,8 +123,8 @@ sudo apt remove lg-gram-fp-17zd990-compat
 
 ## 검증 범위와 출처
 
-한 대의 실기기에서 `0.3.0`의 기존 TPM 등록을 유지한 채 `0.4.0`으로 업그레이드했습니다. 시험용 난수의 TPM 암호화·복호화, 기존 암호문 유지, 평문 키 파일 부재, 센서 TLS 인증, 서비스 재시작 후 장치 인식과 등록 지문의 일치를 확인했습니다. `0.4.0`의 신규 센서 쓰기와 복구는 모의 장치로만 시험했습니다.
+실기기 한 대에서 Windows 사용 후 센서와 Ubuntu TPM 키가 일치하지 않는 현상을 확인했습니다. `0.4.0`에서 기존 TPM 키와 같은 버전의 센서 앱으로 수동 재페어링한 뒤 기존 등록 지문이 일치했습니다. Windows에서 키를 변경한 정확한 시점과 원인은 확인하지 못했습니다.
 
-이전 `0.2.0`에서 지문 등록, 다른 손가락 거부, 잠금 해제와 재부팅 후 사용을 확인했습니다. TPM 전환 후 전체 재부팅, 다른 기종, Windows와의 반복 전환, 절전 복귀, 오인식률과 위조 지문 방어 성능은 미검증입니다.
+`0.5.0`에서는 자동 기능을 켜고 실제 부팅 서비스를 직접 시작해 키 일치, 센서 기록 0회, TPM 암호문 유지와 기존 지문의 인증 성공을 확인했습니다. 자동 재기록과 중단 후 복구는 모의 시험을 했습니다. 이 버전으로 전원을 껐다 켜는 시험, Windows와의 반복 전환, 다른 기종, 절전 복귀, 오인식률과 위조 지문 방어 성능은 검증하지 않았습니다.
 
 [Viet Ngo의 LG gram 프로젝트](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380)를 기반으로 했습니다. [개발과 검증](docs/development.md) · [변경 내역과 저작권](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT 고지](LICENSES/goodix-fp-dump-MIT.txt)

@@ -35,6 +35,8 @@ sudo systemctl start fprintd.service
 - If the key matches but the session fails, check the configuration and sensor version. Avoid rewriting a device with an unexpected version or an unexplained failure.
 - Review `journalctl -b -u fprintd.service --no-pager -n 30` locally. Post only a [sanitized error summary](../SECURITY.md#en) in public issues.
 
+If the sensor pairing changes after using Windows, see [optional boot repair](autopair.en.md). Restore a working pairing manually before enabling it for the first time.
+
 <a id="gnome"></a>
 
 ## Use a password for login and a fingerprint for unlock

@@ -96,7 +96,7 @@ command (GvSensor *s, guint8 cmd, const guint8 *payload, gsize len, guint timeou
 
 static gboolean
 check_firmware_and_psk (GvSensor *s, char **firmware, gboolean *psk_ok,
-                        GCancellable *cancellable, GError **error)
+                        GvPairingId *id, GError **error)
 {
   static const guint8 zero2[2] = { 0, 0 };
   /* 0xE4 PSK read: length 32, offset 0, flags 0xbb020001 (PMK hash), 0 */
@@ -105,22 +105,29 @@ check_firmware_and_psk (GvSensor *s, char **firmware, gboolean *psk_ok,
   const guint8 *d;
   gsize n;
 
-  fw = command (s, GV_CMD_FW_VERSION, zero2, 2, CMD_TIMEOUT_MS, cancellable, error);
+  fw = command (s, GV_CMD_FW_VERSION, zero2, 2, CMD_TIMEOUT_MS, NULL, error);
   if (!fw)
     return FALSE;
   d = g_bytes_get_data (fw, &n);
   if (!d || !n || n > 128 || !d[0])
     return gv_error_false (error, GV_ERROR_PROTO, "Invalid firmware identification");
   *firmware = g_strndup ((const char *) d, n);
+  for (gsize i = strlen (*firmware); i < n; i++)
+    if (d[i])
+      return gv_error_false (error, GV_ERROR_PROTO, "Invalid firmware identification padding");
 
   /* Works both in the app and in the IAP bootloader. */
-  pmk = command (s, GV_CMD_PSK_READ, psk_req, sizeof psk_req, CMD_TIMEOUT_MS, cancellable, error);
+  pmk = command (s, GV_CMD_PSK_READ, psk_req, sizeof psk_req, CMD_TIMEOUT_MS, NULL, error);
   if (!pmk)
     return FALSE;
   d = g_bytes_get_data (pmk, &n);
-  if (n < 41 || d[0] != 0 || memcmp (d + 1, psk_req + 8, 4) || memcmp (d + 5, psk_req, 4))
+  if (n < 41 || (id && n != 41 && g_str_equal (*firmware, GV_EXPECTED_APP)) ||
+      d[0] != 0 || memcmp (d + 1, psk_req + 8, 4) || memcmp (d + 5, psk_req, 4))
     return gv_error_false (error, GV_ERROR_PROTO, "Invalid sensor pairing status");
-  *psk_ok = gv_key_matches (&s->key, d + 9);
+  if (!gv_key_compare (&s->key, d + 9, psk_ok))
+    return gv_error_false (error, GV_ERROR_PROTO, "Could not compare TPM pairing");
+  if (id)
+    memcpy (id->bytes, d + 9, sizeof id->bytes);
   return TRUE;
 }
 
@@ -149,13 +156,13 @@ gv_sensor_free (GvSensor *s)
 }
 
 gboolean
-gv_sensor_status (GvSensor *s, gboolean reset, char **firmware, gboolean *psk_ok,
-                  GCancellable *cancellable, GError **error)
+gv_maintenance_status (GvSensor *s, gboolean reset, char **firmware, gboolean *psk_ok,
+                       GvPairingId *id, GError **error)
 {
   *psk_ok = FALSE;
   if (reset && !gv_device_reset (s->dev, error))
     return FALSE;
-  return check_firmware_and_psk (s, firmware, psk_ok, cancellable, error);
+  return check_firmware_and_psk (s, firmware, psk_ok, id, error);
 }
 
 GBytes *

@@ -19,7 +19,9 @@ int main (int argc, char **argv)
     { g_printerr ("Usage: lg-gram-fp-compat check | session\n"); return 2; }
   if (geteuid () || setrlimit (RLIMIT_CORE, &none) || prctl (PR_SET_DUMPABLE, 0))
     { g_printerr ("Protected root process required\n"); return 2; }
-  if (g_strcmp0 (g_getenv ("CREDENTIALS_DIRECTORY"), GV_DIAG_CRED_DIR) != 0)
+  const char *dir = g_getenv ("CREDENTIALS_DIRECTORY");
+  if (g_strcmp0 (dir, GV_DIAG_CRED_DIR) &&
+      !(g_str_equal (argv[1], "session") && !g_strcmp0 (dir, GV_AUTOPAIR_CRED_DIR)))
     {
       /* The system service manager unseals the key, never the caller's shell. */
       if (g_getenv ("LG_GRAM_FP_DIAG_CHILD"))

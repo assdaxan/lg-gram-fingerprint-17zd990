@@ -35,6 +35,8 @@ sudo systemctl start fprintd.service
 - 키가 일치해도 세션이 실패하면 설정 파일과 센서 버전을 확인하세요. 버전이 다르거나 원인이 불명확할 때는 재기록하지 마세요.
 - 추가 확인에는 `journalctl -b -u fprintd.service --no-pager -n 30`을 로컬에서만 사용하세요. 공개 이슈에는 [민감한 정보를 제거한 오류 요약](../SECURITY.md)만 남기세요.
 
+Windows 사용 후 키가 달라진 경우에는 [부팅 시 자동 재페어링](autopair.md)도 선택할 수 있습니다. 처음 켜려면 먼저 수동으로 인증이 되는 상태를 복구하세요.
+
 <a id="gnome"></a>
 
 ## 첫 로그인은 비밀번호로, 잠금 해제는 지문으로

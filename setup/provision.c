@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  * Adapted 2026-12-18 from Viet Ngo's lg-gram-fingerprint-linux.
- * First-use operation for the verified 17ZD990 image and a TPM-backed key only. */
+ * Verified 17ZD990 image and a TPM-backed key only. */
 #include "maintenance.h"
 #include "error.h"
 #include "hw.h"
@@ -61,6 +61,7 @@ in_bootloader (GError **error)
 
 gboolean
 gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
+              const GvPairingId *previous, GvWriteGuard guard,
               GvProgressFunc progress, gpointer user_data, GError **error)
 {
   static const guint8 erase_req[2] = { 0x00, 50 };
@@ -70,8 +71,11 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
   guint8 psk_req[12 + 114] = {0};
   gsize code_len, img_len;
   gboolean psk_ok = FALSE;
+  GvPairingId current = {0};
 
   g_auto(GvKey) key = {0};
+  if (!guard || (!resume && !previous) || (resume && previous))
+    return gv_error_false (error, GV_ERROR_PROTO, "Missing or invalid maintenance guard");
   g_autofree char *sum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, firmware, len);
   if (len != GV_FIRMWARE_SIZE || !g_str_equal (sum, GV_FIRMWARE_SHA256))
     return gv_error_false (error, GV_ERROR_PROTO, "Sensor firmware hash or length mismatch");
@@ -79,16 +83,25 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
     return FALSE;
 
   /* Require the same mode as the one the user explicitly confirmed. */
-  if (!gv_sensor_status (s, TRUE, &fw, &psk_ok, NULL, error))
+  if (!gv_maintenance_status (s, TRUE, &fw, &psk_ok, &current, error))
     return FALSE;
   if (!g_str_equal (fw, resume ? GV_EXPECTED_IAP : GV_EXPECTED_APP))
     return gv_error_false (error, GV_ERROR_PROTO, "Unexpected sensor firmware, refusing to write");
   if (g_str_equal (fw, GV_EXPECTED_APP) && psk_ok)
     return TRUE;
+  if (previous && CRYPTO_memcmp (current.bytes, previous->bytes, sizeof current.bytes))
+    return gv_error_false (error, GV_ERROR_PROTO, "Sensor pairing changed during checks");
   if (!gv_wrap_key (key.data, psk_req + 30))
     {
       OPENSSL_cleanse (psk_req, sizeof psk_req);
       return gv_error_false (error, GV_ERROR_PROTO, "Key preparation failed");
+    }
+  /* Last gate before the first destructive command. Never abort a transfer
+   * halfway through solely because power conditions changed later. */
+  if (!guard (user_data, error))
+    {
+      OPENSSL_cleanse (psk_req, sizeof psk_req);
+      return FALSE;
     }
   if (g_str_equal (fw, GV_EXPECTED_APP))
     {
@@ -122,7 +135,7 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
   if (!r)
     return in_bootloader (error);
   g_clear_pointer (&r, g_bytes_unref);
-  if (!gv_sensor_status (s, FALSE, &fw, &psk_ok, NULL, error))
+  if (!gv_maintenance_status (s, FALSE, &fw, &psk_ok, NULL, error))
     return in_bootloader (error);
   if (!psk_ok)
     return in_bootloader (gv_set (error, g_strdup ("pairing key was not accepted")));
@@ -162,7 +175,7 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len, gboolean resume,
   if (!gv_sensor_reset (s, error))
     return in_bootloader (error);
   g_usleep (2 * G_USEC_PER_SEC);
-  if (!gv_sensor_status (s, FALSE, &fw, &psk_ok, NULL, error))
+  if (!gv_maintenance_status (s, FALSE, &fw, &psk_ok, NULL, error))
     return in_bootloader (error);
   if (!g_str_equal (fw, GV_EXPECTED_APP) || !psk_ok)
     return in_bootloader (gv_set (error, g_strdup_printf ("sensor did not start (\"%s\")", fw)));

@@ -4,3 +4,4 @@ option('driver', type: 'boolean', value: true, description: 'Build the libfprint
 option('udevrulesdir', type: 'string', value: '/usr/lib/udev/rules.d', description: 'udev rules directory')
 option('systemdunitdir', type: 'string', value: '/usr/lib/systemd/system', description: 'systemd system unit directory')
 option('setup', type: 'boolean', value: false, description: 'Build separate, uninstalled first-use tools')
+option('autopair', type: 'boolean', value: false, description: 'Stage the optional boot worker separately')

@@ -11,7 +11,16 @@
 - `src/tod-geneva.c` registers a TOD driver with Ubuntu's stock libfprint. It keeps the `geneva` identifier and the previous template format. There is no replacement libfprint or kernel module.
 - `src/device.c` checks the platform before using spidev and the GPIO v2 interface. `src/compat.c` restricts runtime commands. `src/sensor.c` authenticates with the TPM-protected credential, uploads volatile configuration and captures frames. The SPI session uses OpenSSL in memory, with the sensor's TLS 1.2 PSK suite. The runtime does not need a network connection.
 - `src/match.cpp` and `src/sigfm/` extract and compare features on the host. The enrollment data contains feature templates. Test images are generated mathematically in `tests/ridges.h`.
-- `setup/` contains the standalone TPM registration and first-use tools. The standard package build explicitly turns this target off. Only `setup/prepare.py --download` fetches a vendor file. No package hook runs it.
+- `setup/` contains TPM registration, interactive first-use tools and the boot worker. The standard package build turns this target off. Only `setup/prepare.py --download` fetches a vendor file. No package hook runs it.
+- The separate [boot package](autopair.en.md) contains the worker and a systemd unit. It has no firmware, first-use command, recovery mode or fingerprint enrollment tools. Its version must match the runtime. The [activation command](../autopair/control) requires an authenticated session and pins a digest of the encrypted credential.
+
+## Boot repair since 0.5.0
+
+After explicit activation, the [oneshot service](../autopair/lg-gram-fp-autopair.service) runs before `fprintd`. It shares the setup lock, waits briefly for the two device nodes, and runs inside a [systemd inhibitor](https://www.freedesktop.org/software/systemd/man/latest/systemd-inhibit.html). The runtime cannot trigger repair on an authentication failure.
+
+The [boot decision](../setup/autopair.c) and [provisioning routine](../setup/provision.c) each reset the sensor and sample the pairing status. The second read must confirm the same nonmatching identifier. An invalid response, failed digest calculation or changed identifier prevents erasure. The identifier never goes to disk or the journal.
+
+The last gate checks the [power thresholds](../setup/policy.c) and reserves an empty file for the current boot and a durable pending marker. If a write fails or the new session cannot authenticate, the pending marker remains across reboots. Only the [service wrapper](../autopair/run) after successful sensor authentication or explicit reactivation with a working session clears it. There is no automatic recovery from bootloader mode.
 
 ## TPM-only pairing since 0.4.0
 
@@ -23,7 +32,7 @@ an existing registration. The old 0.3.0 migration marker
 is no longer needed. A remaining legacy key blocks setup and package installation.
 
 The package embeds the read-only [TPM checks](../packaging/tpm-guard.sh)
-into its pre-install script. The installed service, diagnostic and first-use
+into its pre-install script. The runtime, diagnostic, optional boot and first-use
 units all require the same absolute `LoadCredentialEncrypted=` path. The
 credential reader accepts only those unit directories. It checks the
 [systemd v259 credential format ID](https://github.com/systemd/systemd/blob/v259/src/shared/creds-util.h)
@@ -39,8 +48,9 @@ Install the [Ubuntu build dependencies](../README.en.md#build) first. Run the fo
 ./build-package.sh
 ./setup/build.sh
 python3 tests/check-docs.py
-dpkg-deb --contents ./dist/*.deb
-apt-get --simulate --no-remove install ./dist/*.deb
+./setup/build-autopair.sh
+for pkg in ./dist/*_0.5.0_amd64.deb; do dpkg-deb --contents "$pkg"; done
+apt-get --simulate --no-remove install ./dist/*_0.5.0_amd64.deb
 ```
 
 The runtime build runs protocol, OpenSSL, matcher, compatibility and simulated libfprint session tests. Mbed TLS 3.6 adds an independent client test. The build checks udev syntax, ELF exports and linkage, the extracted package contents and actual TOD type registration. The loader test never opens a sensor. The simulated session exercises enrollment, serialization, verification, identification, cancellation and failure paths.
@@ -51,9 +61,12 @@ The separate setup build checks synthetic key-wrapping vectors and key matching.
 assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 ./build-setup/setup/mock-pair "$assets/firmware.bin"
 LGFP_TEST_CONFIG="$assets/sensor-config.bin" LGFP_TEST_BLOBS="$assets" ./build-package.sh
+LGFP_TEST_BLOBS="$assets" ./setup/build-autopair.sh
 ```
 
 The mock uses an in-memory sensor and a fixed synthetic key. It checks the verified image, wrong version and operation mode, rejected keys, interrupted transfer, recovery, idempotence and the final transfer checksum. The optional environment variables add a positive configuration test and compare extracted package files against both local vendor blobs.
+
+The setup suite also exercises all integer battery percentages on and off AC, missing readings, and the [activation and boot scripts](../tests/test-autopair.py) with temporary state and simulated devices. The mock tests a stable mismatch, inconsistent samples, loss of power before writing, the one-attempt limit and interrupted recovery across simulated boots. The [optional package audit](../tests/autopair-audit.py) checks its exact file list, installation hook and inhibitor.
 
 ## Before publishing
 

@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin LC_ALL=C
+umask 077
+ulimit -c 0
+[[ $# == 0 && $EUID == 0 && ${CREDENTIALS_DIRECTORY:-} == /run/credentials/lg-gram-fp-autopair.service ]] || exit 2
+# shellcheck source=autopair/common.sh
+source /usr/lib/lg-gram-fp-17zd990-autopair/common.sh
+acquire_lock
+validate_installation
+authorization_matches || fail 'TPM credential changed. Recheck the pairing manually.'
+safe_dir "$runtime" || fail 'Missing service state.'
+if exists "$state/pending"; then fail 'Previous write incomplete. Inspect manually before re-enabling.'; fi
+if exists "$runtime/attempted"; then echo 'autopair=skipped reason=already-attempted'; exit 0; fi
+verify_file "$state/firmware.bin" 26456 "$firmware_sha" || fail 'Invalid firmware file.'
+# udev binds the SPI device independently of the TPM device. Never flash from udev.
+for ((i=0; i<100; i++)); do
+    if [[ -c /dev/spidev0.0 && -c /dev/gpiochip0 ]]; then break; fi
+    sleep 0.1
+done
+[[ -c /dev/spidev0.0 && -c /dev/gpiochip0 ]] || fail 'Sensor devices unavailable.'
+idle_sensor || fail 'fprintd is in use. No changes.'
+[[ ! -e /run/systemd/shutdown/scheduled ]] || fail 'Shutdown scheduled.'
+"$lib/worker"
+# On error set -e stops here, preserving the failure marker. Never auto-resume.
+if exists "$state/pending"; then
+    if ! safe_file "$state/pending" || ! safe_file "$runtime/attempted"; then fail 'Unsafe completion markers.'; fi
+    /usr/bin/lg-gram-fp-compat session
+    authorization_matches || fail 'TPM registration changed during maintenance.'
+    unlink "$state/pending"
+    sync -f "$state"
+    echo 'autopair=repaired session=authenticated'
+fi
