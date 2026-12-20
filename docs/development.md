@@ -6,6 +6,12 @@
 
 以下のテストは実機にアクセスしません。初回ペアリング用の `setup/` は別ビルドです。配布物にメーカーのファイルや登録データを含めないでください。
 
+## Repository history
+
+The initial 17ZD990 port (`28ffab4`) started from Viet Ngo’s [original driver](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380). The release history started separately at `1935f72`. Both histories are now available on `main`. Use `git log --first-parent main` to follow the releases or `git show 28ffab4` to inspect the early port.
+
+Build from the repository root with [build-package.sh](../build-package.sh). The [packaging scripts](../packaging/postinst) and [first-use tools](../setup/build.sh) supersede the prototype’s Debian packaging and local key files. See [NOTICE](../NOTICE) for attribution.
+
 ## Architecture
 
 - `src/tod-geneva.c` registers a TOD driver with Ubuntu's stock libfprint. It keeps the `geneva` identifier and the previous template format. There is no replacement libfprint or kernel module.
