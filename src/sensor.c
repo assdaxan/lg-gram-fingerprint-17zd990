@@ -11,6 +11,10 @@
 
 #define POLL_MS          20
 #define CMD_TIMEOUT_MS   2000
+#define READY_POLL_MS    6
+#define READY_CMD_MS     160
+#define READY_HELLO_MS   180
+#define READY_FLIGHT_MS  250
 #define MIN_SIGNAL       150.0      /* mean(bg - frame) of a real touch is ~600-850 */
 #define FINGER_FDT_DROP  15.0       /* idle FDT channels ~345, a finger takes them to ~260 */
 
@@ -26,6 +30,7 @@ struct _GvSensor
   gboolean public_key;
   guint8    config[GV_CFG_SIZE];
   GvTls    *tls;                       /* NULL = no session */
+  gboolean  try_ready;                 /* scoped to one synchronous TOD startup */
   guint8    fdt_base[2 * GV_FDT_CHANNELS];
   guint16   bg[GV_IMG_PIXELS];
   double    idle_level;                /* mean FDT channel value with no finger (0 = unknown) */
@@ -75,11 +80,17 @@ send_tls (GvSensor *s, GBytes *records, GError **error)
  * identical reply is accepted after STALE_MS (e.g. repeated polls with the same answer). */
 #define STALE_MS 300
 
+/* The no-reset attempt must time out before an unchanged mailbox could
+ * be accepted on age alone. A slow or unresponsive MCU gets a full reset. */
+G_STATIC_ASSERT (READY_CMD_MS < STALE_MS);
+
 static GBytes *
 command (GvSensor *s, guint8 cmd, const guint8 *payload, gsize len, guint timeout_ms,
          GCancellable *cancellable, GError **error)
 {
   gint64 start = g_get_monotonic_time ();
+  if (s->try_ready && timeout_ms)
+    timeout_ms = MIN (timeout_ms, READY_CMD_MS);
   gint64 deadline = start + (gint64) timeout_ms * 1000;
   guint8 before[512], buf[512];
   gboolean acked = FALSE;
@@ -94,7 +105,7 @@ command (GvSensor *s, guint8 cmd, const guint8 *payload, gsize len, guint timeou
       const guint8 *body, *data;
       gsize body_len, data_len;
 
-      if (!nap (POLL_MS, cancellable, error))
+      if (!nap (s->try_ready ? READY_POLL_MS : POLL_MS, cancellable, error))
         return NULL;
       if (timeout_ms && g_get_monotonic_time () > deadline)
         return gv_error_null (error, GV_ERROR_TIMEOUT, "no reply to command 0x%02x", cmd);
@@ -108,7 +119,7 @@ command (GvSensor *s, guint8 cmd, const guint8 *payload, gsize len, guint timeou
       if (rcmd != cmd)
         continue;
       if (!acked && memcmp (buf, before, 4 + body_len) == 0 &&
-          g_get_monotonic_time () - start < STALE_MS * 1000)
+          (s->try_ready || g_get_monotonic_time () - start < STALE_MS * 1000))
         continue;
       return g_bytes_new (data, data_len);
     }
@@ -220,10 +231,11 @@ read_offer (GvSensor *s, GPtrArray *seen, GByteArray *hello,
       g_ptr_array_remove_index (seen, i - 1);
   if (!send_msg (s, GV_CMD_REQUEST_TLS, zero2, 2, error))
     return FALSE;
-  deadline = g_get_monotonic_time () + 3 * G_USEC_PER_SEC;
+  deadline = g_get_monotonic_time () + (s->try_ready ? READY_HELLO_MS * 1000 : 3 * G_USEC_PER_SEC);
   while (hello->len == 0)
     {
-      if (!nap (POLL_MS, cancellable, error) || !gv_device_read (s->dev, buf, sizeof buf, error))
+      if (!nap (s->try_ready ? READY_POLL_MS : POLL_MS, cancellable, error) ||
+          !gv_device_read (s->dev, buf, sizeof buf, error))
         return FALSE;
       mailbox_record (buf, sizeof buf, seen, hello);
       if (hello->len && (hello->len < 5 || hello->data[0] != GV_TLS_CT_HANDSHAKE))
@@ -275,10 +287,11 @@ handshake (GvSensor *s, GCancellable *cancellable, GError **error)
   g_clear_pointer (&out, g_bytes_unref);
 
   /* ClientKeyExchange, ChangeCipherSpec, Finished (normally one record per pack). */
-  deadline = g_get_monotonic_time () + 4 * G_USEC_PER_SEC;
+  deadline = g_get_monotonic_time () + (s->try_ready ? READY_FLIGHT_MS * 1000 : 4 * G_USEC_PER_SEC);
   while (!flight_complete (flight->data, flight->len))
     {
-      if (!nap (POLL_MS, cancellable, error) || !gv_device_read (s->dev, buf, sizeof buf, error))
+      if (!nap (s->try_ready ? READY_POLL_MS : POLL_MS, cancellable, error) ||
+          !gv_device_read (s->dev, buf, sizeof buf, error))
         return FALSE;
       mailbox_record (buf, sizeof buf, seen, flight);
       if (flight->len > 4096)
@@ -329,7 +342,7 @@ upload_config (GvSensor *s, const guint8 *otp, gsize otp_len,
 }
 
 static gboolean
-start (GvSensor *s, GCancellable *cancellable, GError **error)
+prepare (GvSensor *s, gboolean probe_only, GCancellable *cancellable, GError **error)
 {
   static const guint8 zero2[2] = { 0, 0 };
   g_autofree char *fw = NULL;
@@ -342,7 +355,7 @@ start (GvSensor *s, GCancellable *cancellable, GError **error)
     return TRUE;
   s->have_bg = FALSE;
   s->idle_level = 0;
-  if (!gv_device_reset (s->dev, error) ||
+  if ((!s->try_ready && !gv_device_reset (s->dev, error)) ||
       !check_firmware_and_psk (s, &fw, &psk_ok, cancellable, error))
     return FALSE;
   if (g_strcmp0 (fw, GV_EXPECTED_APP))
@@ -353,6 +366,8 @@ start (GvSensor *s, GCancellable *cancellable, GError **error)
     return gv_error_false (error, GV_ERROR_NOT_PROVISIONED,
                            "No matching TPM credential. "
                            "Pairing is never modified in this build.");
+  if (probe_only)
+    return TRUE;
   otp = command (s, GV_CMD_READ_OTP, zero2, 2, CMD_TIMEOUT_MS, cancellable, error);
   if (!otp || !handshake (s, cancellable, error))
     return FALSE;
@@ -363,6 +378,31 @@ start (GvSensor *s, GCancellable *cancellable, GError **error)
     }
   g_debug ("sensor session ready (%s)", fw);
   return TRUE;
+}
+
+/* Each TOD probe/open owns a newly allocated sensor. Try a fresh exchange
+ * with an already running MCU before spending 430 ms resetting it. Never
+ * retain a handle, a security decision or a frame between clients. */
+gboolean
+gv_sensor_prepare_tod (GvSensor *s, gboolean probe_only, GCancellable *cancel, GError **error)
+{
+  g_autoptr(GError) first = NULL;
+
+  g_return_val_if_fail (!s->tls && !s->try_ready, FALSE);
+  s->try_ready = TRUE;
+  gboolean ready = prepare (s, probe_only, cancel, &first);
+  s->try_ready = FALSE;
+  if (ready)
+    return TRUE;
+  if (!g_error_matches (first, GV_ERROR, GV_ERROR_TIMEOUT))
+    {
+      g_propagate_error (error, g_steal_pointer (&first));
+      return FALSE;
+    }
+
+  gv_sensor_invalidate (s);
+  g_debug ("Sensor not ready, retrying once with the normal reset");
+  return prepare (s, probe_only, cancel, error);
 }
 
 /* ---------- frames ---------- */
@@ -542,7 +582,7 @@ capture_once (GvSensor *s, guint16 *frame, guint16 *bg_out, GvCaptureResult *res
 {
   double sig;
 
-  if (!start (s, cancellable, error))
+  if (!prepare (s, FALSE, cancellable, error))
     return FALSE;
   if (!s->have_bg && !background (s, cancellable, error))
     return FALSE;
@@ -621,5 +661,5 @@ gv_sensor_public_key (GvSensor *s)
 gboolean
 gv_sensor_start (GvSensor *s, GCancellable *cancel, GError **error)
 {
-  return start (s, cancel, error);
+  return prepare (s, FALSE, cancel, error);
 }

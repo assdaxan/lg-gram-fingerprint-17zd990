@@ -390,9 +390,7 @@ probe_thread (GTask *task, gpointer source, gpointer data, GCancellable *cancel)
   const char *node = data;
   g_auto(GvKey) key = {0};
   g_autoptr(GvSensor) sensor = NULL;
-  g_autofree char *fw = NULL;
   guint8 config[GV_CFG_SIZE];
-  gboolean match = FALSE;
   GError *error = NULL;
 
   /* An ordinary enumeration without a TPM credential must never reset the chip. */
@@ -406,15 +404,12 @@ probe_thread (GTask *task, gpointer source, gpointer data, GCancellable *cancel)
     }
   gv_key_clear (&key);
   sensor = gv_sensor_new (node, GV_GPIOCHIP, GV_RESET_LINE, config, &error);
-  if (sensor)
-    {
-      gv_sensor_status (sensor, TRUE, &fw, &match, cancel, &error);
-      g_clear_pointer (&sensor, gv_sensor_free);
-    }
+  gboolean ready = sensor && gv_sensor_prepare_tod (sensor, TRUE, cancel, &error);
+  g_clear_pointer (&sensor, gv_sensor_free);
   if (error)
     g_task_return_error (task, error);
   else
-    g_task_return_boolean (task, match && !g_strcmp0 (fw, GV_EXPECTED_APP));
+    g_task_return_boolean (task, ready);
 }
 
 static void
@@ -448,7 +443,7 @@ open_thread (GTask *task, gpointer source, gpointer data, GCancellable *cancel)
     return;
   if (!gv_config_load (GV_CONFIG_PATH, config, &error) ||
       !(sensor = gv_sensor_new (data, GV_GPIOCHIP, GV_RESET_LINE, config, &error)) ||
-      !gv_sensor_start (sensor, cancel, &error))
+      !gv_sensor_prepare_tod (sensor, FALSE, cancel, &error))
     {
       g_clear_pointer (&sensor, gv_sensor_free);
       g_task_return_error (task, error);

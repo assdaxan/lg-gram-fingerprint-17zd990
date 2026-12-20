@@ -20,6 +20,24 @@ Build from the repository root with [build-package.sh](../build-package.sh). The
 - `setup/` contains TPM registration, interactive first-use tools and the boot worker. The standard package build turns this target off. Only `setup/prepare.py --download` fetches a vendor file. No package hook runs it.
 - The separate [boot package](autopair.en.md) contains the worker and a systemd unit. It has no firmware, first-use command, recovery mode or fingerprint enrollment tools. Its version must match the runtime. The [activation command](../autopair/control) requires an authenticated session and pins a digest of the encrypted credential.
 
+## Sensor startup after 0.5.1
+
+The TOD driver first asks the sensor for its firmware and pairing status.
+A responsive sensor can skip the 430 ms GPIO reset at probe and again at
+open. Each open checks the device afresh, negotiates a new TLS session and
+uploads its configuration. No session or background frame survives close.
+
+During this first attempt, the driver polls every 6 ms. An unchanged reply
+needs a fresh acknowledgement for that command. A timeout triggers one full
+reset with the original deadlines. Cancellation, mismatched firmware and
+pairing errors stop startup immediately. Diagnostics, setup, capture retries
+and the wait for a finger keep their usual timing.
+
+The [session tests](../tests/test-session.c) count resets and handshakes
+and simulate stale, delayed and missing replies. For measurements on the
+target laptop, time service activation and device claim separately. A
+successful claim precedes finger detection, matching and screen unlock.
+
 <a id="resume"></a>
 
 ## Recovery after suspend in 0.5.1

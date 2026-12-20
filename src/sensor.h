@@ -47,4 +47,9 @@ extern const guint8 gv_pmk_hash_psk0[32];
 gboolean gv_sensor_public_key (GvSensor *s);
 gboolean gv_sensor_start (GvSensor *s, GCancellable *cancel, GError **error);
 
+/* For a newly allocated TOD sensor only. Probe checks firmware and pairing.
+ * Open repeats both checks and establishes a fresh authenticated channel. */
+gboolean gv_sensor_prepare_tod (GvSensor *s, gboolean probe_only,
+                                GCancellable *cancel, GError **error);
+
 gboolean gv_sensor_offer (GvSensor *s, GvOffer *offer, GError **error);

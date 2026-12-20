@@ -14,11 +14,16 @@
 struct _GvDevice {
   Client cl;
   guint8 response[20000];
+  guint ack_after_reads;
   gboolean down;
 };
 enum { OK_KEY, MISSING, WRONG };
 static int local_mode,variant;
 static guint images, handshakes, device_opens, device_closes;
+static guint resets, firmware_reads, pairing_reads;
+static guint8 drop_once;
+static gboolean fail_reset, stale_firmware, delayed_ack;
+static GCancellable *cancel_probe;
 static gint hold_down, waiting_down;
 static gboolean bad_firmware, bad_config, bad_credential_reply, short_image;
 static guint damaged_frames;
@@ -38,7 +43,15 @@ GvDevice *gv_device_open (const char *path, const char *gpio, guint pin, GError 
 {
   g_assert_cmpstr (path, ==, "test-only");
   device_opens++;
-  return g_new0 (GvDevice,1);
+  GvDevice *d = g_new0 (GvDevice, 1);
+  if (stale_firmware)
+    {
+      guint8 msg[128];
+      gsize n = gv_msg_encode (GV_CMD_FW_VERSION, (const guint8 *) GV_EXPECTED_APP,
+                               strlen (GV_EXPECTED_APP), msg);
+      gv_pack_encode (GV_FLAG_PLAIN, msg, n, d->response);
+    }
+  return d;
 }
 void gv_device_close (GvDevice *d)
 {
@@ -48,6 +61,9 @@ void gv_device_close (GvDevice *d)
 }
 gboolean gv_device_reset (GvDevice *d, GError **e)
 {
+  resets++;
+  if (fail_reset)
+    return gv_error_false (e, GV_ERROR_IO, "simulated reset failure");
   if (d->cl.ssl) client_clear (&d->cl);
   memset (d,0,sizeof *d);
   return TRUE;
@@ -55,6 +71,19 @@ gboolean gv_device_reset (GvDevice *d, GError **e)
 gboolean gv_device_read (GvDevice *d, guint8 *out, gsize n, GError **e)
 {
   g_assert_cmpuint (n, <=, sizeof d->response);
+  if (d->ack_after_reads)
+    {
+      memset (out, 0, n);
+      if (--d->ack_after_reads == 0)
+        {
+          const guint8 cmd = GV_CMD_FW_VERSION;
+          guint8 msg[8];
+          gsize len = gv_msg_encode (GV_CMD_ACK, &cmd, 1, msg);
+          g_assert_cmpuint (len + 4, <=, n);
+          gv_pack_encode (GV_FLAG_PLAIN, msg, len, out);
+        }
+      return TRUE;
+    }
   memcpy (out,d->response,n);
   return TRUE;
 }
@@ -114,8 +143,17 @@ gboolean gv_device_write (GvDevice *d,const guint8 *buf,gsize n,GError **e)
     {
       g_assert_cmpint (flag,==,GV_FLAG_PLAIN);
       g_assert_true (gv_msg_decode (body,bl,&cmd,&payload,&pl));
+      if (cmd == GV_CMD_FW_VERSION) firmware_reads++;
+      if (cmd == GV_CMD_PSK_READ) pairing_reads++;
+      if (cmd == drop_once)
+        {
+          drop_once = 0;
+          if (cancel_probe) g_cancellable_cancel (cancel_probe);
+          return TRUE;
+        }
       switch (cmd) {
         case GV_CMD_FW_VERSION:
+          if (delayed_ack) d->ack_after_reads = 3;
           rl=strlen (GV_EXPECTED_APP);
           memcpy (resp,GV_EXPECTED_APP,rl);
           if (bad_firmware) resp[rl-1] ^= 1;
@@ -285,6 +323,121 @@ static void cancel_capture (void)
   g_assert_cmpuint (images,==,2);
 }
 #include "tod-case.h"
+
+static void ready_sensor (void)
+{
+  g_autoptr(GError) error = NULL;
+  resets = firmware_reads = pairing_reads = images = handshakes = 0;
+  local_mode = OK_KEY;
+  g_autoptr(FpDevice) dev = new_test_device (&error);
+  g_assert_no_error (error);
+  g_assert_nonnull (dev);
+  g_assert_cmpuint (images + handshakes + resets, ==, 0);
+  for (guint n = 1; n <= 2; n++)
+    {
+      g_assert_true (fp_device_open_sync (dev, NULL, &error));
+      g_assert_no_error (error);
+      g_assert_cmpuint (handshakes, ==, n);
+      g_assert_cmpuint (firmware_reads, ==, n + 1);
+      g_assert_cmpuint (pairing_reads, ==, n + 1);
+      g_assert_cmpuint (images + resets, ==, 0);
+      g_assert_true (fp_device_close_sync (dev, NULL, &error));
+      g_assert_no_error (error);
+    }
+}
+
+static void startup_fallback (void)
+{
+  /* A lost reply anywhere in startup must restart all checks exactly once. */
+  const guint8 drop[] = { GV_CMD_FW_VERSION, GV_CMD_PSK_READ, GV_CMD_READ_OTP,
+                          GV_CMD_REQUEST_TLS, GV_CMD_TLS_STATE, GV_CMD_UPLOAD_CFG };
+  for (guint i = 0; i < G_N_ELEMENTS (drop); i++)
+    {
+      g_autoptr(GError) err = NULL;
+      g_autoptr(GvSensor) s = open_test (OK_KEY);
+      resets = firmware_reads = pairing_reads = 0;
+      drop_once = drop[i];
+      g_assert_true (gv_sensor_prepare_tod (s, FALSE, NULL, &err));
+      g_assert_no_error (err);
+      g_assert_cmpuint (resets, ==, 1);
+      g_assert_cmpuint (firmware_reads, ==, 2);
+      g_assert_cmpuint (pairing_reads, ==, i == 0 ? 1 : 2);
+      g_assert_cmpuint (handshakes, ==, i >= 4 ? 2 : 1);
+      g_assert_cmpuint (images, ==, 0);
+    }
+}
+
+static void stale_probe (void)
+{
+  g_autoptr(GError) err = NULL;
+  stale_firmware = TRUE;
+  g_autoptr(GvSensor) s = open_test (OK_KEY);
+  stale_firmware = FALSE;
+  resets = firmware_reads = pairing_reads = 0;
+  g_assert_true (gv_sensor_prepare_tod (s, TRUE, NULL, &err));
+  g_assert_no_error (err);
+  g_assert_cmpuint (resets, ==, 1);
+  g_assert_cmpuint (firmware_reads, ==, 2);
+  g_assert_cmpuint (pairing_reads, ==, 1);
+  g_assert_cmpuint (images + handshakes, ==, 0);
+}
+
+static void acknowledged_probe (void)
+{
+  /* Two empty polls, a fresh ACK, then a reply identical to the old one. */
+  g_autoptr(GError) err = NULL;
+  stale_firmware = TRUE;
+  g_autoptr(GvSensor) s = open_test (OK_KEY);
+  stale_firmware = FALSE;
+  resets = firmware_reads = pairing_reads = 0;
+  delayed_ack = TRUE;
+  g_assert_true (gv_sensor_prepare_tod (s, TRUE, NULL, &err));
+  delayed_ack = FALSE;
+  g_assert_no_error (err);
+  g_assert_cmpuint (images + handshakes + resets, ==, 0);
+  g_assert_cmpuint (firmware_reads, ==, 1);
+  g_assert_cmpuint (pairing_reads, ==, 1);
+}
+
+static void startup_errors (void)
+{
+  g_autoptr(GError) err = NULL;
+  g_autoptr(GCancellable) cancel = g_cancellable_new ();
+  g_autoptr(GvSensor) s = open_test (OK_KEY);
+  resets = 0;
+  cancel_probe = cancel;
+  drop_once = GV_CMD_FW_VERSION;
+  g_assert_false (gv_sensor_prepare_tod (s, TRUE, cancel, &err));
+  g_assert_error (err, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+  g_clear_error (&err);
+  cancel_probe = NULL;
+  bad_credential_reply = TRUE;
+  g_assert_false (gv_sensor_prepare_tod (s, FALSE, NULL, &err));
+  g_assert_error (err, GV_ERROR, GV_ERROR_PROTO);
+  g_clear_error (&err);
+  bad_credential_reply = FALSE;
+  bad_firmware = TRUE;
+  g_assert_false (gv_sensor_prepare_tod (s, TRUE, NULL, &err));
+  g_assert_error (err, GV_ERROR, GV_ERROR_NO_FIRMWARE);
+  g_clear_error (&err);
+  bad_firmware = FALSE;
+  g_assert_cmpuint (images + handshakes + resets, ==, 0);
+  g_autoptr(GvSensor) wrong = open_test (WRONG);
+  g_assert_false (gv_sensor_prepare_tod (wrong, FALSE, NULL, &err));
+  g_assert_error (err, GV_ERROR, GV_ERROR_NOT_PROVISIONED);
+  g_clear_error (&err);
+  local_mode = OK_KEY;
+  g_assert_cmpuint (images + handshakes + resets, ==, 0);
+
+  fail_reset = TRUE;
+  drop_once = GV_CMD_FW_VERSION;
+  g_assert_false (gv_sensor_prepare_tod (s, FALSE, NULL, &err));
+  g_assert_error (err, GV_ERROR, GV_ERROR_IO);
+  g_assert_cmpuint (resets, ==, 1);
+  g_assert_cmpuint (images + handshakes, ==, 0);
+  fail_reset = FALSE;
+}
+
 /* Exercise the actual TOD callbacks with the project's in-memory transport. */
 static void suspend_during_identify (void)
 {
@@ -363,5 +516,10 @@ int main (int argc,char **argv)
   g_test_add_func ("/session/integrity",integrity);
   g_test_add_func ("/session/cancel",cancel_capture);
   g_test_add_func ("/session/suspend-identify", suspend_during_identify);
+  g_test_add_func ("/session/ready-sensor", ready_sensor);
+  g_test_add_func ("/session/startup-fallback", startup_fallback);
+  g_test_add_func ("/session/stale-probe", stale_probe);
+  g_test_add_func ("/session/acknowledged-probe", acknowledged_probe);
+  g_test_add_func ("/session/startup-errors", startup_errors);
   return g_test_run ();
 }
