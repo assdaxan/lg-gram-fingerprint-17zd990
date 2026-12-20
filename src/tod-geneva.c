@@ -16,6 +16,7 @@
 #include "error.h"
 #include "hw.h"
 #include "match.h"
+#include "local-key.h"
 #include "sensor.h"
 
 #define ENROLL_STAGES   12
@@ -126,7 +127,10 @@ print_score (FpPrint *print, GvFeatures *probe)
       g_autoptr(GvFeatures) f = gv_features_deserialize (d, n);
 
       if (f)
-        best = MAX (best, gv_features_score (probe, f));
+        {
+          int score = gv_features_score (probe, f);
+          best = MAX (best, score);
+        }
     }
   return best;
 }
@@ -147,12 +151,21 @@ capture_free (Capture *c)
 }
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (Capture, capture_free)
 
+typedef guint16 GvPixel;
+static void
+wipe_pixels (GvPixel *pixels)
+{
+  OPENSSL_cleanse (pixels, GV_IMG_PIXELS * sizeof *pixels);
+  g_free (pixels);
+}
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (GvPixel, wipe_pixels)
+
 static void
 capture_thread (GTask *task, gpointer source, gpointer data, GCancellable *cancellable)
 {
   FpiDeviceGeneva *self = source;
-  g_autofree guint16 *frame = g_new (guint16, GV_IMG_PIXELS);
-  g_autofree guint16 *bg = g_new (guint16, GV_IMG_PIXELS);
+  g_autoptr(GvPixel) frame = g_new (guint16, GV_IMG_PIXELS);
+  g_autoptr(GvPixel) bg = g_new (guint16, GV_IMG_PIXELS);
   Capture *c = g_new0 (Capture, 1);
   GError *error = NULL;
 
@@ -376,6 +389,13 @@ dev_match (FpDevice *dev)
 static void
 dev_probe (FpDevice *dev)
 {
+  g_auto(GvKey) key = {0};
+  if (!gv_board_valid (fpi_device_get_udev_data (dev, FPI_DEVICE_UDEV_SUBTYPE_SPIDEV)) ||
+      !gv_key_read (GV_PRIVATE_DIR, &key, NULL))
+    {
+      fpi_device_probe_complete (dev, NULL, NULL, fpi_device_error_new (FP_DEVICE_ERROR_NOT_SUPPORTED));
+      return;
+    }
   fpi_device_probe_complete (dev, GV_ACPI_ID, NULL, NULL);
 }
 

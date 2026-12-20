@@ -36,7 +36,7 @@ gv_config_load (const char *path, guint8 *config, GError **error)
 
   if (!g_file_get_contents (path, &data, &len, &e))
     return gv_error_false (error, GV_ERROR_NO_CONFIG,
-                           "sensor configuration missing (%s); run `sudo lg-gram-fp-tool setup`",
+                           "sensor configuration missing (%s); check driver installation",
                            e->message);
   if (len != GV_CFG_SIZE)
     return gv_error_false (error, GV_ERROR_NO_CONFIG, "%s: expected %d bytes, got %zu",
@@ -45,4 +45,23 @@ gv_config_load (const char *path, guint8 *config, GError **error)
   if (gv_cfg_checksum (config) != (config[254] | (config[255] << 8)))
     return gv_error_false (error, GV_ERROR_NO_CONFIG, "%s: bad checksum", path);
   return TRUE;
+}
+
+static gboolean
+attr_equals (const char *path, const char *value)
+{
+  g_autofree char *data = NULL;
+  return g_file_get_contents (path, &data, NULL, NULL) && g_str_equal (g_strstrip (data), value);
+}
+
+gboolean
+gv_board_valid (const char *dev)
+{
+  return !g_strcmp0 (dev, "/dev/spidev0.0") &&
+    attr_equals ("/sys/class/dmi/id/product_name", "17ZD990-VX5BK") &&
+    attr_equals ("/sys/class/dmi/id/board_name", "17Z990") &&
+    attr_equals ("/sys/class/dmi/id/bios_version", "W1ZD1210 X64") &&
+    attr_equals ("/sys/class/gpio/chip0/label", "INT34BB:00") &&
+    attr_equals ("/sys/bus/spi/devices/spi-GXFP5A8B:00/firmware_node/hid", GV_ACPI_ID) &&
+    g_file_test ("/sys/bus/spi/devices/spi-GXFP5A8B:00/spidev/spidev0.0", G_FILE_TEST_IS_DIR);
 }

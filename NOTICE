@@ -12,8 +12,13 @@ This project includes or is derived from:
 * goodix-fp-dump, MIT License
   Copyright (c) 2022 Goodix Fingerprint Linux Development
   https://github.com/goodix-fp-linux-dev/goodix-fp-dump
-  The message framing and the white-box encoded all-zero PSK used for provisioning
-  (src/provision.c) follow this project.
+  The message framing and the public-key reference test vector
+  follow this project.
 
 No Goodix or LG code or firmware is distributed. lg-gram-fp-tool extracts the sensor
 configuration and firmware from LG's Windows driver package supplied by the user.
+
+* Iverik/goodix-521d-linux, LGPL-2.1-or-later
+  https://github.com/Iverik/goodix-521d-linux/tree/29e3a8c3797d4a53d4ba5dc0dad3583c571a089f
+  Imported only the encryption routine and its two test vectors.
+  Modified names and includes. No USB code or ASUS firmware is used.

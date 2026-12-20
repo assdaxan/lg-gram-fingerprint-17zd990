@@ -110,6 +110,9 @@ gv_tls_free (GvTls *tls)
   OPENSSL_cleanse (tls->master, sizeof tls->master);
   OPENSSL_cleanse (tls->cli_key, sizeof tls->cli_key);
   OPENSSL_cleanse (tls->srv_key, sizeof tls->srv_key);
+  OPENSSL_cleanse (tls->psk->data, tls->psk->len);
+  OPENSSL_cleanse (tls->cli_mac, sizeof tls->cli_mac);
+  OPENSSL_cleanse (tls->srv_mac, sizeof tls->srv_mac);
   g_byte_array_unref (tls->psk);
   g_checksum_free (tls->transcript);
   g_free (tls);
@@ -219,6 +222,7 @@ gv_tls_on_client_flight (GvTls *tls, const guint8 *data, gsize len, GError **err
   transcript_hash (tls, th);
   prf (tls->master, 48, "client finished", th, 32, want, 12);
   if (g_bytes_get_size (fin) != 16 ||
+      CRYPTO_memcmp (g_bytes_get_data (fin, NULL), verify, 4) != 0 ||
       CRYPTO_memcmp ((const guint8 *) g_bytes_get_data (fin, NULL) + 4, want, 12) != 0)
     return gv_error_null (error, GV_ERROR_NOT_PROVISIONED,
                           "sensor Finished does not verify (PSK mismatch)");
@@ -273,17 +277,39 @@ gv_tls_encrypt (GvTls *tls, guint8 type, const guint8 *data, gsize len)
   return g_byte_array_free_to_bytes (g_steal_pointer (&out));
 }
 
+/* Wipe plaintext (including the raw frame) on every path. */
+typedef struct { guint8 *data; gsize len; } Plain;
+static void
+plain_free (Plain *p)
+{
+  if (p->data)
+    {
+      OPENSSL_cleanse (p->data, p->len);
+      g_free (p->data);
+    }
+  g_free (p);
+}
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (Plain, plain_free)
+
+static void
+plain_release (gpointer p)
+{
+  plain_free (p);
+}
+
 GBytes *
 gv_tls_decrypt (GvTls *tls, guint8 type, const guint8 *body, gsize len, GError **error)
 {
-  g_autofree guint8 *p = NULL;
+  g_autoptr(Plain) owner = g_new0 (Plain, 1);
+  guint8 *p = NULL;
   gsize ct_len, pad, dlen;
   guint8 mac[32], bad = 0;
 
   if (len < 16 + 48 || (len - 16) % 16 != 0)
     return gv_error_null (error, GV_ERROR_PROTO, "bad TLS record length %zu", len);
   ct_len = len - 16;
-  p = g_malloc (ct_len);
+  owner->len = ct_len;
+  owner->data = p = g_malloc (ct_len);
   if (!aes_cbc (FALSE, tls->cli_key, body, body + 16, ct_len, p))
     return gv_error_null (error, GV_ERROR_PROTO, "AES decrypt failed");
   pad = p[ct_len - 1];
@@ -296,5 +322,5 @@ gv_tls_decrypt (GvTls *tls, guint8 type, const guint8 *body, gsize len, GError *
   if ((CRYPTO_memcmp (mac, p + dlen, 32) | bad) != 0)
     return gv_error_null (error, GV_ERROR_PROTO, "bad TLS record");
   tls->cli_seq++;                       /* only a valid record consumes a sequence number */
-  return g_bytes_new (p, dlen);
+  return g_bytes_new_with_free_func (p, dlen, plain_release, g_steal_pointer (&owner));
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "device.h"
+#include "hw.h"
 #include "error.h"
 
 #include <errno.h>
@@ -51,14 +52,16 @@ GvDevice *
 gv_device_open (const char *spidev, const char *gpiochip, guint reset_line, GError **error)
 {
   g_autoptr(GvDevice) dev = g_new0 (GvDevice, 1);
-  guint32 mode = SPI_MODE_0 | SPI_CS_HIGH, speed = GV_SPI_SPEED_HZ;
+  guint32 mode = SPI_MODE_0, speed = GV_SPI_SPEED_HZ;
   guint8 bits = 8;
   struct gpio_v2_line_request req = { 0 };
   int chip;
 
   dev->spi_fd = dev->reset_fd = -1;
 
-  dev->spi_fd = open (spidev, O_RDWR | O_CLOEXEC);
+  if (!gv_board_valid (spidev) || g_strcmp0 (gpiochip, GV_GPIOCHIP) || reset_line != GV_RESET_LINE)
+    return gv_error_null (error, GV_ERROR_IO, "Refusing unverified board, SPI node or GPIO pin");
+  dev->spi_fd = open (spidev, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
   if (dev->spi_fd < 0)
     return gv_error_null (error, GV_ERROR_IO, "open %s: %s", spidev, g_strerror (errno));
   if (ioctl (dev->spi_fd, SPI_IOC_WR_MODE32, &mode) < 0 ||
@@ -69,6 +72,12 @@ gv_device_open (const char *spidev, const char *gpiochip, guint reset_line, GErr
   chip = open (gpiochip, O_RDWR | O_CLOEXEC);
   if (chip < 0)
     return gv_error_null (error, GV_ERROR_IO, "open %s: %s", gpiochip, g_strerror (errno));
+  struct gpiochip_info info = {0};
+  if (ioctl (chip, GPIO_GET_CHIPINFO_IOCTL, &info) < 0 || strcmp (info.label, "INT34BB:00"))
+    {
+      close (chip);
+      return gv_error_null (error, GV_ERROR_IO, "Unexpected GPIO controller");
+    }
   req.offsets[0] = reset_line;
   req.num_lines = 1;
   req.config.flags = GPIO_V2_LINE_FLAG_OUTPUT;
@@ -123,7 +132,9 @@ gv_device_write (GvDevice *dev, const guint8 *data, gsize len, GError **error)
   tx[3] = n >> 8;
   tx[4] = n & 0xff;
   memcpy (tx + 5, data, len);
-  return spi_xfer (dev, tx, NULL, 5 + n, error);
+  gboolean ok = spi_xfer (dev, tx, NULL, 5 + n, error);
+  explicit_bzero (tx, 5 + n);
+  return ok;
 }
 
 gboolean

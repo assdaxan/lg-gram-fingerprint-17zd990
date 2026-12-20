@@ -57,10 +57,22 @@ test_match (void)
   g_assert_null (gv_features_deserialize ((const guint8 *) "junk", 4));
 }
 
+static void
+test_invalid_template (void)
+{
+  guint8 data[6 + GV_MIN_KEYPOINTS * 136] = {'G','V','F','1',GV_MIN_KEYPOINTS,0};
+  g_assert_null (gv_features_deserialize (data, sizeof data - 1));
+  memset (data + 6, 0xff, 4); /* NaN */
+  g_assert_null (gv_features_deserialize (data, sizeof data));
+  data[4] = 0;
+  g_assert_null (gv_features_deserialize (data, 6));
+}
+
 int
 main (int argc, char **argv)
 {
   g_test_init (&argc, &argv, NULL);
   g_test_add_func ("/match/synthetic", test_match);
+  g_test_add_func ("/match/invalid-template", test_invalid_template);
   return g_test_run ();
 }

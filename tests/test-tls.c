@@ -9,6 +9,7 @@
 #include "tls.h"
 
 static guint8 client_psk[32];
+static const guint8 server_psk[32] = { 0xcc, 0xfa, 0x19, 0x99, [31] = 0xa5 };
 
 static unsigned int
 psk_cb (SSL *ssl, const char *hint, char *identity, unsigned int max_id,
@@ -69,7 +70,7 @@ client_feed (Client *c, GBytes *b)
 static GvTls *
 handshake (Client *c, GError **error)
 {
-  g_autoptr(GvTls) tls = gv_tls_new ((const guint8[32]) { 0 }, 32);
+  g_autoptr(GvTls) tls = gv_tls_new (server_psk, 32);
   g_autoptr(GBytes) hello = NULL, flight1 = NULL, flight2 = NULL, flight3 = NULL;
 
   g_assert_cmpint (SSL_do_handshake (c->ssl), <=, 0);
@@ -98,7 +99,7 @@ test_handshake_and_appdata (void)
   gsize rl;
   Client c;
 
-  memset (client_psk, 0, sizeof client_psk);
+  memcpy (client_psk, server_psk, sizeof client_psk);
   client_init (&c);
   tls = handshake (&c, &error);
   g_assert_no_error (error);
@@ -136,7 +137,7 @@ test_wrong_psk (void)
   g_autoptr(GvTls) tls = NULL;
   Client c;
 
-  memset (client_psk, 0x5a, sizeof client_psk);
+  memset (client_psk, 0, sizeof client_psk);
   client_init (&c);
   tls = handshake (&c, &error);
   g_assert_null (tls);

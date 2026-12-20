@@ -1,3 +1,3 @@
-# Goodix GXFP5A8B ("Geneva") fingerprint sensor: bind it to spidev so libfprint can use it.
-ACTION=="add", SUBSYSTEM=="spi", ENV{MODALIAS}=="acpi:GXFP5A8B:*", ATTR{driver_override}="spidev", \
-  RUN{builtin}+="kmod load spidev", RUN+="/bin/sh -c 'echo %k > /sys/bus/spi/drivers_probe'"
+# 17ZD990-VX5BK only. A helper checks board and BIOS before binding.
+ACTION=="add", SUBSYSTEM=="spi", KERNEL=="spi-GXFP5A8B:00", ENV{MODALIAS}=="acpi:GXFP5A8B:*", RUN+="/usr/lib/lg-gram-fp-17zd990/bind"
+ACTION=="add", SUBSYSTEM=="spidev", KERNEL=="spidev0.0", KERNELS=="spi-GXFP5A8B:00", OWNER:="root", GROUP:="root", MODE:="0600"

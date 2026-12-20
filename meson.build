@@ -14,7 +14,7 @@ crypto = dependency('libcrypto', version: '>= 3.0')
 
 core_inc = include_directories('src')
 core = static_library('geneva-core',
-  'src/error.c', 'src/proto.c', 'src/tls.c', 'src/device.c', 'src/sensor.c', 'src/hw.c', 'src/provision.c',
+  'src/local-key.c', 'src/create-key.c', 'src/key-wrap.c', 'src/error.c', 'src/proto.c', 'src/tls.c', 'src/device.c', 'src/sensor.c', 'src/hw.c', 'src/provision.c',
   include_directories: core_inc,
   dependencies: [glib, gio, crypto],
   pic: true)
@@ -52,13 +52,10 @@ if get_option('driver')
 endif
 
 install_data('data/60-lg-gram-fingerprint.rules', install_dir: get_option('udevrulesdir'))
-install_data('data/modprobe.conf', rename: 'lg-gram-fingerprint.conf',
-             install_dir: get_option('prefix') / 'lib/modprobe.d')
 install_data('data/fprintd.conf', rename: 'lg-gram-fingerprint.conf',
              install_dir: get_option('systemdunitdir') / 'fprintd.service.d')
-install_data('data/pam-config', rename: 'lg-gram-fingerprint',
-             install_dir: get_option('datadir') / 'pam-configs')
 
 if get_option('tests')
   subdir('tests')
 endif
+install_data('data/bind', install_dir: get_option('prefix') / 'lib/lg-gram-fp-17zd990', install_mode: 'rwxr-xr-x')

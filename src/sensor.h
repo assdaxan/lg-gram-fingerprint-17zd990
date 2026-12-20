@@ -45,5 +45,8 @@ gboolean  gv_sensor_status (GvSensor *sensor, gboolean reset, char **firmware, g
 /* Mean background-minus-frame signal; a real finger gives several hundred counts. */
 double    gv_signal (const guint16 *background, const guint16 *frame);
 
-/* PMK hash the chip reports (0xE4) when provisioned with our all-zero PSK. */
+/* PMK hash the chip reports (0xE4) when provisioned with the old public key. */
 extern const guint8 gv_pmk_hash_psk0[32];
+
+gboolean gv_sensor_public_key (GvSensor *s);
+gboolean gv_sensor_start (GvSensor *s, GError **error);

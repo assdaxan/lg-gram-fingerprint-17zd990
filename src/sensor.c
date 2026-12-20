@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "sensor.h"
 #include "device.h"
+#include "hw.h"
+#include "local-key.h"
 #include "error.h"
 #include "tls.h"
 
@@ -19,6 +21,9 @@ const guint8 gv_pmk_hash_psk0[32] = {
 struct _GvSensor
 {
   GvDevice *dev;
+  GvKey key;
+  gboolean has_key;
+  gboolean public_key;
   guint8    config[GV_CFG_SIZE];
   GvTls    *tls;                       /* NULL = no session */
   guint8    fdt_base[2 * GV_FDT_CHANNELS];
@@ -44,7 +49,10 @@ send_msg (GvSensor *s, guint8 cmd, const guint8 *payload, gsize len, GError **er
   gsize n = gv_msg_encode (cmd, payload, len, msg);
 
   n = gv_pack_encode (GV_FLAG_PLAIN, msg, n, pack);
-  return gv_device_write (s->dev, pack, n, error);
+  gboolean ok = gv_device_write (s->dev, pack, n, error);
+  OPENSSL_cleanse (msg, len + 4);
+  OPENSSL_cleanse (pack, n);
+  return ok;
 }
 
 static gboolean
@@ -127,7 +135,10 @@ check_firmware_and_psk (GvSensor *s, char **firmware, gboolean *psk_ok,
   if (!pmk)
     return FALSE;
   d = g_bytes_get_data (pmk, &n);
-  *psk_ok = n >= 9 + 32 && d[0] == 0 && memcmp (d + 9, gv_pmk_hash_psk0, 32) == 0;
+  if (n < 41 || d[0] != 0 || memcmp (d + 1, psk_req + 8, 4) || memcmp (d + 5, psk_req, 4))
+    return gv_error_false (error, GV_ERROR_PROTO, "Invalid sensor pairing status");
+  s->public_key = CRYPTO_memcmp (d + 9, gv_pmk_hash_psk0, 32) == 0;
+  *psk_ok = s->has_key && gv_key_matches (&s->key, d + 9);
   return TRUE;
 }
 
@@ -221,7 +232,9 @@ handshake (GvSensor *s, GCancellable *cancellable, GError **error)
         return gv_error_false (error, GV_ERROR_TIMEOUT, "no ClientHello from sensor");
     }
 
-  tls = gv_tls_new ((const guint8[32]) { 0 }, 32);
+  if (!s->has_key)
+    return gv_error_false (error, GV_ERROR_NOT_PROVISIONED, "Local private key required");
+  tls = gv_tls_new (s->key.data, sizeof s->key.data);
   out = gv_tls_on_client_hello (tls, hello->data, hello->len, error);
   if (!out || !send_tls (s, out, error))
     return FALSE;
@@ -294,14 +307,14 @@ start (GvSensor *s, GCancellable *cancellable, GError **error)
   if (!gv_device_reset (s->dev, error) ||
       !check_firmware_and_psk (s, &fw, &psk_ok, cancellable, error))
     return FALSE;
-  if (!g_str_has_prefix (fw, "GF3268"))
+  if (g_strcmp0 (fw, GV_EXPECTED_APP))
     return gv_error_false (error, GV_ERROR_NO_FIRMWARE,
                            "sensor is not running its application firmware (\"%s\"); "
-                           "run `sudo lg-gram-fp-tool setup`", fw);
+                           "inspect the sensor status before any manual pairing", fw);
   if (!psk_ok)
     return gv_error_false (error, GV_ERROR_NOT_PROVISIONED,
                            "sensor is paired with another OS (e.g. Windows re-keyed it); "
-                           "run `sudo lg-gram-fp-tool setup`");
+                           "inspect the sensor status before any manual pairing");
   otp = command (s, GV_CMD_READ_OTP, zero2, 2, CMD_TIMEOUT_MS, cancellable, error);
   if (!otp || !handshake (s, cancellable, error))
     return FALSE;
@@ -443,6 +456,7 @@ gv_sensor_new (const char *spidev, const char *gpiochip, guint reset_line,
   s->dev = gv_device_open (spidev, gpiochip, reset_line, error);
   if (!s->dev)
     return NULL;
+  s->has_key = gv_key_read (GV_PRIVATE_DIR, &s->key, NULL);
   memcpy (s->config, config, GV_CFG_SIZE);
   return g_steal_pointer (&s);
 }
@@ -454,6 +468,7 @@ gv_sensor_free (GvSensor *s)
     return;
   gv_sensor_invalidate (s);
   gv_device_close (s->dev);
+  OPENSSL_cleanse (s, sizeof *s);
   g_free (s);
 }
 
@@ -579,4 +594,16 @@ gv_sensor_reset (GvSensor *s, GError **error)
 {
   gv_sensor_invalidate (s);
   return gv_device_reset (s->dev, error);
+}
+
+gboolean
+gv_sensor_public_key (GvSensor *s)
+{
+  return s->public_key;
+}
+
+gboolean
+gv_sensor_start (GvSensor *s, GError **error)
+{
+  return start (s, NULL, error);
 }

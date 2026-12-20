@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin
+dev=spi-GXFP5A8B:00
+p=/sys/bus/spi/devices/$dev
+[ "$(cat /sys/class/dmi/id/product_name)" = 17ZD990-VX5BK ]
+[ "$(cat /sys/class/dmi/id/board_name)" = 17Z990 ]
+[ "$(cat /sys/class/dmi/id/bios_version)" = "W1ZD1210 X64" ]
+[ "$(cat "$p/firmware_node/hid")" = GXFP5A8B ]
+case "$(readlink -f "$p")" in */spi_master/spi0/$dev) ;; *) exit 1 ;; esac
+if [ -L "$p/driver" ]; then
+    [ "$(readlink -f "$p/driver")" = /sys/bus/spi/drivers/spidev ]
+    exit
+fi
+case "$(cat "$p/driver_override")" in ""|spidev) ;; *) exit 1 ;; esac
+modprobe spidev bufsiz=65536
+[ "$(cat /sys/module/spidev/parameters/bufsiz)" -ge 20000 ] || {
+    echo "spidev buffer too small. Reboot before continuing." >&2
+    exit 1
+}
+echo spidev > "$p/driver_override"
+if ! echo "$dev" > /sys/bus/spi/drivers_probe; then
+    echo > "$p/driver_override"
+    exit 1
+fi

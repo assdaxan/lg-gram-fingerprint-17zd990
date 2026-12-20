@@ -1,6 +1,4 @@
 #!/usr/bin/make -f
 %:
-	dh $@ --buildsystem=meson
-
-override_dh_auto_configure:
-	dh_auto_configure -- -Dtests=true
+	@echo 'Local 17ZD990 build uses ../build-package.sh only' >&2
+	@exit 2

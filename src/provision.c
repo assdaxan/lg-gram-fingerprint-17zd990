@@ -2,6 +2,7 @@
 #include "provision.h"
 #include "error.h"
 #include "hw.h"
+#include "local-key.h"
 
 #include <string.h>
 #include <glib/gstdio.h>
@@ -20,16 +21,6 @@ static const char WBDI_SHA256[] = "7437c02cabd69f25eaeced55f901b965625b9fcbb7fb4
 static const char CONFIG_SHA256[] = "1d661034be3adda17e7c017389ec4fb12a574f52e2f16dc36a234e3fd0b4bda5";
 static const char FIRMWARE_SHA256[] = "226f0173ba2c61ba6df92f3d1ee15d3e2096646e78752c1a2d3314ccbda0c92f";
 
-/* Goodix white-box encoding of the all-zero PSK, as consumed by the MCU's 0xE0 command
- * (shared across Goodix MCUs; published in goodix-fp-dump, MIT). */
-static const guint8 PSK_WHITE_BOX[96] = {
-  0xec, 0x35, 0xae, 0x3a, 0xbb, 0x45, 0xed, 0x3f, 0x12, 0xc4, 0x75, 0x1f, 0x1e, 0x5c, 0x2c, 0xc0,
-  0x5b, 0x3c, 0x54, 0x52, 0xe9, 0x10, 0x4d, 0x9f, 0x2a, 0x31, 0x18, 0x64, 0x4f, 0x37, 0xa0, 0x4b,
-  0x6f, 0xd6, 0x6b, 0x1d, 0x97, 0xcf, 0x80, 0xf1, 0x34, 0x5f, 0x76, 0xc8, 0x4f, 0x03, 0xff, 0x30,
-  0xbb, 0x51, 0xbf, 0x30, 0x8f, 0x2a, 0x98, 0x75, 0xc4, 0x1e, 0x65, 0x92, 0xcd, 0x2a, 0x2f, 0x9e,
-  0x60, 0x80, 0x9b, 0x17, 0xb5, 0x31, 0x60, 0x37, 0xb6, 0x9b, 0xb2, 0xfa, 0x5d, 0x4c, 0x8a, 0xc3,
-  0x1e, 0xdb, 0x33, 0x94, 0x04, 0x6e, 0xc0, 0x6b, 0xbd, 0xac, 0xc5, 0x7d, 0xa6, 0xa7, 0x56, 0xc5,
-};
 static const guint8 PSK_PRE_FLAGS[10] = { 0x56, 0xa5, 0xbb, 0x95, 0x6b, 0x7c, 0x8d, 0x9e, 0x00, 0x00 };
 #define PSK_FLAGS_WRITE  0xbb010003
 
@@ -216,8 +207,8 @@ static gboolean
 in_bootloader (GError **error)
 {
   if (error && *error)
-    g_prefix_error (error, "the sensor is left in its bootloader and has no firmware until "
-                           "provisioning succeeds; run `sudo lg-gram-fp-tool setup` again. ");
+    g_prefix_error (error, "sensor pairing incomplete, it may be in bootloader mode. "
+                           "Keep the original local key and check status before retrying. ");
   return FALSE;
 }
 
@@ -233,14 +224,24 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len,
   gsize code_len, img_len;
   gboolean psk_ok = FALSE;
 
-  if (len != GV_FIRMWARE_SIZE)
-    return gv_error_false (error, GV_ERROR_PROTO, "firmware image has the wrong size");
+  g_auto(GvKey) key = {0};
+  g_autofree char *sum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, firmware, len);
+  if (len != GV_FIRMWARE_SIZE || !g_str_equal (sum, FIRMWARE_SHA256))
+    return gv_error_false (error, GV_ERROR_PROTO, "Sensor firmware hash or length mismatch");
+  if (!gv_key_read (GV_PRIVATE_DIR, &key, error))
+    return FALSE;
+  if (!gv_wrap_key (key.data, psk_req + 30))
+    return gv_error_false (error, GV_ERROR_PROTO, "Key preparation failed");
 
   /* 1. Erase the app: the MCU drops into its IAP bootloader (skip if it is there already,
    *    e.g. after an interrupted run). */
   if (!gv_sensor_status (s, TRUE, &fw, &psk_ok, NULL, error))
     return FALSE;
-  if (g_str_has_prefix (fw, "GF3268"))
+  if (!g_str_equal (fw, GV_EXPECTED_APP) && !g_str_equal (fw, GV_EXPECTED_IAP))
+    return gv_error_false (error, GV_ERROR_PROTO, "Unexpected sensor firmware, refusing to write");
+  if (g_str_equal (fw, GV_EXPECTED_APP) && psk_ok)
+    return TRUE;
+  if (g_str_equal (fw, GV_EXPECTED_APP))
     {
       progress ("Erasing sensor application", 0.0, user_data);
       r = gv_sensor_command (s, GV_CMD_ERASE_APP, erase_req, sizeof erase_req, 6000, NULL, error);
@@ -253,16 +254,16 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len,
     }
   g_clear_pointer (&fw, g_free);
 
-  /* 2. Write the all-zero PSK (white-box encoded) and check the PMK hash. */
+  /* 2. Write the locally generated PSK and check the sensor reply. */
   progress ("Writing pairing key", 0.1, user_data);
   put32 (psk_req, sizeof psk_req - 12);         /* total */
   put32 (psk_req + 4, sizeof psk_req - 12);     /* chunk length */
   put32 (psk_req + 8, 0);                       /* offset */
   memcpy (psk_req + 12, PSK_PRE_FLAGS, 10);
   put32 (psk_req + 22, PSK_FLAGS_WRITE);
-  put32 (psk_req + 26, sizeof PSK_WHITE_BOX);
-  memcpy (psk_req + 30, PSK_WHITE_BOX, sizeof PSK_WHITE_BOX);
+  put32 (psk_req + 26, 96);
   r = gv_sensor_command (s, GV_CMD_PSK_WRITE, psk_req, sizeof psk_req, 4000, NULL, error);
+  OPENSSL_cleanse (psk_req, sizeof psk_req);
   if (!r)
     return in_bootloader (error);
   g_clear_pointer (&r, g_bytes_unref);
@@ -308,7 +309,7 @@ gv_provision (GvSensor *s, const guint8 *firmware, gsize len,
   g_usleep (2 * G_USEC_PER_SEC);
   if (!gv_sensor_status (s, FALSE, &fw, &psk_ok, NULL, error))
     return in_bootloader (error);
-  if (!g_str_has_prefix (fw, "GF3268") || !psk_ok)
+  if (!g_str_equal (fw, GV_EXPECTED_APP) || !psk_ok)
     return in_bootloader (gv_set (error, g_strdup_printf ("sensor did not start (\"%s\")", fw)));
   progress ("Done", 1.0, user_data);
   return TRUE;

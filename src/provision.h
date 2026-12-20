@@ -4,8 +4,8 @@
  *  - extract: carve the sensor configuration and MCU firmware out of the Goodix Windows driver
  *    (3.1.100.320, downloaded from Microsoft Update or LG). Nothing proprietary ships here.
  *  - provision: pair the sensor with Linux. Windows seals a random TLS key into the MCU; we
- *    erase the app, write the well-known all-zero PSK (Goodix white-box format) and reflash
- *    the app firmware. Windows' LG driver re-pairs the sensor automatically if you go back.
+ *    erase the app, write a fresh device-specific key and reflash
+ *    the app firmware. Switching OS may require pairing again.
  */
 #pragma once
 

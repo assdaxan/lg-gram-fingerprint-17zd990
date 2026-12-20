@@ -5,6 +5,8 @@
 #include "sigfm/img-info.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <memory>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -125,27 +127,30 @@ GvFeatures *
 gv_features_deserialize (const guint8 *data, gsize len)
 {
   guint16 count;
-  SigfmImgInfo *info;
+  std::unique_ptr<SigfmImgInfo> info;
 
   if (len < 6 || memcmp (data, FEAT_MAGIC, 4) != 0)
     return nullptr;
   memcpy (&count, data + 4, 2);
-  if (len != 6 + (gsize) count * (8 + DESC_LEN))
+  if (count < GV_MIN_KEYPOINTS || count > 4096 || len != 6 + (gsize) count * (8 + DESC_LEN))
     return nullptr;
 
-  info = new SigfmImgInfo;
+  info = std::make_unique<SigfmImgInfo> ();
   info->descriptors.create (count, DESC_LEN, CV_32F);
   for (guint16 i = 0; i < count; i++)
     {
       float xy[2];
       memcpy (xy, data + 6 + 8 * i, sizeof xy);
+      if (!std::isfinite (xy[0]) || !std::isfinite (xy[1]) ||
+          xy[0] < 0 || xy[1] < 0 || xy[0] >= 2 * GV_IMG_WIDTH || xy[1] >= 2 * GV_IMG_HEIGHT)
+        return nullptr;
       info->keypoints.emplace_back (cv::Point2f (xy[0], xy[1]), 1.0f);
     }
   const guint8 *d = data + 6 + 8 * count;
   for (guint16 i = 0; i < count; i++)
     for (int j = 0; j < DESC_LEN; j++)
       info->descriptors.at<float> (i, j) = d[i * DESC_LEN + j];
-  return new GvFeatures{ info };
+  return new GvFeatures{ info.release () };
 }
 
 int
