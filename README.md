@@ -6,6 +6,9 @@
 
 LG gram **17ZD990-VX5BK** 내장 Goodix SPI 센서를 Ubuntu의 `fprintd`에서 쓰기 위한 실험용 `libfprint` TOD 플러그인입니다. GNOME에서 지문을 등록하고 잠금 화면을 해제할 수 있습니다. LG·Goodix의 공식 제품은 아닙니다.
 
+> [!NOTE]
+> 절전 복귀 후 지문 인식이 멈춘다면 [절전 복귀 수정 안내](docs/resume.md)를 확인하세요. `v0.5.1`의 수정은 별도 패키지 `fprintd-resume-fix`에 들어 있습니다. 기존 지문과 페어링을 그대로 사용합니다.
+
 > [!WARNING]
 > **처음 사용하기 전에 읽어 주세요.** **TPM 2.0 등록이 필수입니다.** 센서와 TPM으로 보호한 키가 일치해야 합니다. 첫 페어링은 기존 센서 키를 교체하고 **같은 버전의 센서 앱을 지웠다가 다시 씁니다.** Windows Hello가 동작하지 않거나 센서를 복구해야 할 수 있습니다. 기존 키로 돌아가는 기능은 없습니다. 이 위험을 감수할 수 없으면 빌드와 호환성 확인까지만 진행하세요. 평소 사용하는 `.deb`에는 키 변경이나 펌웨어 기록 기능이 없습니다.
 
@@ -21,12 +24,12 @@ LG gram **17ZD990-VX5BK** 내장 Goodix SPI 센서를 Ubuntu의 `fprintd`에서 
 | 지문 서비스 | Ubuntu `libfprint 1.95.1+tod1`, `fprintd 1.94.5` |
 | 키 보호 | TPM 2.0, `/dev/tpmrm0`, TPM 지원 systemd 259 |
 
-아래 명령으로 `v0.5.0` 소스를 받습니다. 이미 소스를 받았다면 `README.md`가 있는 폴더에서 바로 시스템 확인으로 넘어가세요.
+아래 명령으로 `v0.5.1` 소스를 받습니다. 이미 소스를 받았다면 `README.md`가 있는 폴더에서 바로 시스템 확인으로 넘어가세요.
 
 ```bash
 git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
 cd lg-gram-fingerprint-17zd990
-git checkout --detach v0.5.0
+git checkout --detach v0.5.1
 ```
 
 다음 검사는 시스템 정보를 읽기만 하며 센서를 열지 않습니다.
@@ -65,8 +68,10 @@ sudo apt install --no-install-recommends build-essential meson ninja-build pkg-c
 
 ## 4. 드라이버 설치 및 확인
 
+`autopair`가 이미 설치된 경우 [두 패키지를 함께 업데이트](docs/resume.md#upgrade)하세요.
+
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.1_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -125,6 +130,6 @@ sudo apt remove lg-gram-fp-17zd990-compat
 
 실기기 한 대에서 Windows 사용 후 센서와 Ubuntu TPM 키가 일치하지 않는 현상을 확인했습니다. `0.4.0`에서 기존 TPM 키와 같은 버전의 센서 앱으로 수동 재페어링한 뒤 기존 등록 지문이 일치했습니다. Windows에서 키를 변경한 정확한 시점과 원인은 확인하지 못했습니다.
 
-`0.5.0`에서는 자동 기능을 켜고 실제 부팅 서비스를 직접 시작해 키 일치, 센서 기록 0회, TPM 암호문 유지와 기존 지문의 인증 성공을 확인했습니다. 자동 재기록과 중단 후 복구는 모의 시험을 했습니다. 이 버전으로 전원을 껐다 켜는 시험, Windows와의 반복 전환, 다른 기종, 절전 복귀, 오인식률과 위조 지문 방어 성능은 검증하지 않았습니다.
+`0.5.0`에서는 자동 기능을 켜고 실제 부팅 서비스를 직접 시작해 키 일치, 센서 기록 0회, TPM 암호문 유지와 기존 지문의 인증 성공을 확인했습니다. 자동 재기록과 중단 후 복구는 모의 시험을 했습니다. 이 버전으로 전원을 껐다 켜는 시험, Windows와의 반복 전환, 다른 기종, 오인식률과 위조 지문 방어 성능은 검증하지 않았습니다.
 
 [Viet Ngo의 LG gram 프로젝트](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380)를 기반으로 했습니다. [개발과 검증](docs/development.md) · [변경 내역과 저작권](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT 고지](LICENSES/goodix-fp-dump-MIT.txt)

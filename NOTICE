@@ -18,6 +18,18 @@ power and repeat-write guards, and simulated recovery tests. The ordinary
 runtime package still excludes programming tools. No vendor binaries,
 device-specific credentials or real biometric samples are distributed.
 
+Version 0.5.1 adds a simulated suspend test and a separate fprintd fix.
+The driver and boot worker retain their previous runtime behavior.
+
+The optional daemon is based on fprintd 1.94.5-4 from Ubuntu. The patch
+to src/device.c (2026-12-20) retries a busy close after the client has
+released its session. The patch and companion build and test code in
+resume/ are GPL-2.0-or-later. The release includes the corresponding
+source in fprintd-resume-fix-source.tar.xz. See resume/copyright for
+upstream authors and individual file licenses, and resume/COPYING for
+the GNU General Public License version 2. The daemon is distributed
+independently of both LG driver packages.
+
 Third-party components
 
 * SIGFM (src/sigfm/), LGPL-2.1-or-later

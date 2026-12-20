@@ -10,6 +10,7 @@
 
 | 증상 | 확인할 내용 |
 | --- | --- |
+| 절전 복귀 후에만 센서가 응답하지 않거나 `already been opened`가 표시됨 | [절전 복귀 수정과 확인 방법](resume.md)을 참고하세요. 재페어링은 필요 없습니다. |
 | `Platform matches`가 나오지 않음 | 제품명, BIOS, GPIO와 SPI 경로를 확인하세요. 다른 기기에서는 중단합니다. |
 | 빌드에서 `libfprint-2-tod-1` 또는 `opencv4`를 찾지 못함 | Ubuntu 26.04 amd64의 `libfprint-2-tod-dev`와 `libopencv-dev` 등 [빌드 패키지](../README.md#build)를 확인하세요. |
 | `A verified TPM 2.0 credential is mandatory` 또는 서비스 시작 실패 | `sudo ./setup/tpm2.sh check`를 실행하세요. [TPM 안내](tpm2.md)를 확인하고 기존 키와 암호문은 그대로 두세요. |

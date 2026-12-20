@@ -9,7 +9,7 @@ Windows에서 지문 인식기를 사용한 뒤 Ubuntu의 TPM 키와 센서가 �
 
 ## 설치 및 활성화
 
-먼저 [기본 드라이버 0.5.0](../README.md#install)을 설치하고 등록 지문이 Ubuntu에서 작동하는지 확인하세요. 이미 키가 다르면 [진단 안내](troubleshooting.md)와 [수동 페어링](first-use.md)을 먼저 따릅니다. 기존 TPM 등록을 유지하세요.
+먼저 [기본 드라이버 0.5.1](../README.md#install)을 설치하고 등록 지문이 Ubuntu에서 작동하는지 확인하세요. 이미 키가 다르면 [진단 안내](troubleshooting.md)와 [수동 페어링](first-use.md)을 먼저 따릅니다. 기존 TPM 등록을 유지하세요.
 
 [제조사 파일 준비](first-use.md)에 필요한 `cabextract`와 `curl`을 설치하세요. 이미 두 파일을 준비했다면 아래에서 다운로드 줄을 건너뛰세요. 기존 CAB 파일로도 준비할 수 있습니다.
 
@@ -18,7 +18,7 @@ assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 ./setup/prepare.py --download
 LGFP_TEST_BLOBS="$assets" ./setup/build-autopair.sh
 (cd dist && sha256sum -c SHA256SUMS.autopair)
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
 ```
 
 GNOME 지문 설정을 닫고 `fprintd`가 유휴 종료될 때까지 약 30초 기다립니다. 다음 명령은 현재 센서와 TPM 키로 인증한 뒤 부팅 시 재페어링을 허용합니다. 이 단계에서는 센서에 쓰지 않습니다.

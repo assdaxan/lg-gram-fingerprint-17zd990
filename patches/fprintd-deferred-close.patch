@@ -1,0 +1,186 @@
+--- a/src/device.c
++++ b/src/device.c
+@@ -103,6 +103,14 @@
+ 
+   gboolean         local_storage_checked;
+ 
++  /* The owner went away, but libfprint rejected close while suspended.
++   * Never assign the still-open handle to a new session. */
++  enum {
++    CLOSE_CLEAN,
++    CLOSE_DEFERRED,
++    CLOSE_RETRYING,
++  } close_state;
++
+   guint            verify_stop_wait_timeout_id;
+ 
+   PolkitAuthority *auth;
+@@ -142,6 +150,8 @@
+ static guint32 last_id = ~0;
+ static guint signals[NUM_SIGNALS] = { 0, };
+ 
++static void retry_deferred_close (FprintDevice *rdev);
++
+ #ifndef POLKIT_HAS_AUTOPOINTERS
+ /* FIXME: Remove this once we're fine to depend on polkit 0.114 */
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (PolkitAuthorizationResult, g_object_unref)
+@@ -500,7 +510,18 @@
+   g_autoptr(GTask) task = user_data;
+   GError *error = NULL;
+ 
++  FprintDevice *rdev = g_task_get_source_object (task);
++  FprintDevicePrivate *priv = fprint_device_get_instance_private (rdev);
++
+   fp_device_resume_finish (FP_DEVICE (source_obj), res, &error);
++  if (!error && priv->close_state == CLOSE_DEFERRED &&
++      priv->current_action == ACTION_NONE)
++    {
++      g_autoptr(SessionData) session = session_data_get (priv);
++
++      if (!session)
++        retry_deferred_close (rdev);
++    }
+   if (error)
+     g_task_return_error (task, error);
+   else
+@@ -949,6 +970,21 @@
+   return g_strdup (username);
+ }
+ 
++/* Call only after the previous owner has given up the device.  An error
++ * returned by a completed driver close does not leave libfprint open. */
++static gboolean
++defer_busy_close (FprintDevicePrivate *priv,
++                  const GError        *error)
++{
++  if (!g_error_matches (error, FP_DEVICE_ERROR, FP_DEVICE_ERROR_BUSY) ||
++      !fp_device_is_open (priv->dev))
++    return FALSE;
++
++  priv->close_state = CLOSE_DEFERRED;
++  g_message ("Deferring busy close for device %u", priv->id);
++  return TRUE;
++}
++
+ static void
+ _fprint_device_client_vanished (GDBusConnection *connection,
+                                 const char      *name,
+@@ -992,10 +1028,15 @@
+        * was already closing. */
+       g_clear_pointer (&session, session_data_unref);
+       session = session_data_get (priv);
+-      if (session && !fp_device_close_sync (priv->dev, NULL, &error))
+-        g_critical ("Error closing device after disconnect: %s", error->message);
++      /* The nested loop may have dispatched a different client's Claim. */
++      if (session && g_strcmp0 (session->sender, name) == 0)
++        {
++          if (!fp_device_close_sync (priv->dev, NULL, &error) &&
++              !defer_busy_close (priv, error))
++            g_critical ("Error closing device after disconnect: %s", error->message);
+ 
+-      session_data_set_new (priv, NULL, NULL);
++          session_data_set_new (priv, NULL, NULL);
++        }
+     }
+   g_hash_table_remove (priv->clients, name);
+ 
+@@ -1028,7 +1069,7 @@
+ dev_open_cb (FpDevice *dev, GAsyncResult *res, void *user_data)
+ {
+   g_autoptr(GError) error = NULL;
+-  FprintDevice *rdev = user_data;
++  g_autoptr(FprintDevice) rdev = user_data;
+   FprintDevicePrivate *priv = fprint_device_get_instance_private (rdev);
+ 
+   g_autoptr(SessionData) session = NULL;
+@@ -1057,6 +1098,67 @@
+                                      invocation);
+ }
+ 
++static void
++retry_close_cb (GObject      *source,
++                GAsyncResult *result,
++                gpointer      user_data)
++{
++  g_autoptr(FprintDevice) rdev = user_data;
++  FprintDevicePrivate *priv = fprint_device_get_instance_private (rdev);
++  g_autoptr(GError) error = NULL;
++  gboolean waiting = priv->current_action == ACTION_OPEN;
++
++  g_assert (priv->close_state == CLOSE_RETRYING);
++  priv->close_state = CLOSE_CLEAN;
++  if (!fp_device_close_finish (FP_DEVICE (source), result, &error))
++    {
++      if (!defer_busy_close (priv, error))
++        g_warning ("Deferred close for device %u failed: %s", priv->id, error->message);
++
++      if (waiting)
++        {
++          g_autoptr(SessionData) session = session_data_get (priv);
++          g_autoptr(GDBusMethodInvocation) invocation = g_steal_pointer (&session->invocation);
++
++          session_data_set_new (priv, NULL, NULL);
++          g_dbus_method_invocation_return_error (invocation, FPRINT_ERROR,
++                                                 FPRINT_ERROR_INTERNAL,
++                                                 "Failed to release previous session: %s",
++                                                 error->message);
++        }
++      priv->current_action = ACTION_NONE;
++      return;
++    }
++
++  g_message ("Finished deferred close for device %u", priv->id);
++  if (waiting)
++    fp_device_open (priv->dev, NULL, (GAsyncReadyCallback) dev_open_cb, g_object_ref (rdev));
++  else
++    priv->current_action = ACTION_NONE;
++}
++
++/* Both resume and a new authorized Claim may arrive first. Only one close
++ * may be in flight. The latter reserves a session using the usual checks. */
++static void
++retry_deferred_close (FprintDevice *rdev)
++{
++  FprintDevicePrivate *priv = fprint_device_get_instance_private (rdev);
++
++  g_assert (priv->close_state == CLOSE_DEFERRED);
++  if (!fp_device_is_open (priv->dev))
++    {
++      priv->close_state = CLOSE_CLEAN;
++      if (priv->current_action == ACTION_OPEN)
++        fp_device_open (priv->dev, NULL, (GAsyncReadyCallback) dev_open_cb, g_object_ref (rdev));
++      return;
++    }
++
++  if (priv->current_action == ACTION_NONE)
++    priv->current_action = ACTION_CLOSE;
++  priv->close_state = CLOSE_RETRYING;
++  fp_device_close (priv->dev, NULL, retry_close_cb, g_object_ref (rdev));
++}
++
+ static gboolean
+ fprintd_device_authorize_user (FprintDevice          *rdev,
+                                GDBusMethodInvocation *invocation,
+@@ -1121,7 +1223,12 @@
+   g_debug ("user '%s' claiming the device: %d", session->username, priv->id);
+ 
+   priv->current_action = ACTION_OPEN;
+-  fp_device_open (priv->dev, NULL, (GAsyncReadyCallback) dev_open_cb, rdev);
++  if (priv->close_state == CLOSE_DEFERRED)
++    retry_deferred_close (rdev);
++  else if (priv->close_state == CLOSE_CLEAN)
++    fp_device_open (priv->dev, NULL, (GAsyncReadyCallback) dev_open_cb, g_object_ref (rdev));
++  else
++    g_debug ("Claim waiting for deferred close on device %u", priv->id);
+ 
+   return TRUE;
+ }
+@@ -1146,6 +1253,8 @@
+     {
+       g_autoptr(GError) dbus_error = NULL;
+ 
++      /* Preserve Release's error contract even if recovery is possible. */
++      defer_busy_close (priv, error);
+       dbus_error = g_error_new (FPRINT_ERROR,
+                                 FPRINT_ERROR_INTERNAL,
+                                 "Release failed with error: %s", error->message);

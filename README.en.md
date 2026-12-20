@@ -6,6 +6,9 @@
 
 An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the LG gram **17ZD990-VX5BK**. It lets you enroll fingerprints with Ubuntu's `fprintd` and unlock a GNOME session. This is an independent community project.
 
+> [!NOTE]
+> If the reader stops responding after sleep, see [recovery after suspend](docs/resume.en.md). The `v0.5.1` fix ships separately as `fprintd-resume-fix`. It preserves the existing pairing and enrolled prints.
+
 > [!WARNING]
 > **Read before installing.** **TPM 2.0 registration is required.** The sensor must match the TPM-protected key. Initial pairing replaces the existing sensor key and **erases and rewrites the same version of the sensor application**. Windows Hello may stop working, and an interrupted write may leave the reader unusable. The tool cannot restore the original key. If you need to preserve the current pairing, stop after the platform check and build. The runtime `.deb` has no key or firmware programming code.
 
@@ -21,12 +24,12 @@ An experimental `libfprint` TOD plugin for the built-in Goodix SPI reader on the
 | Fingerprint stack | Ubuntu `libfprint 1.95.1+tod1`, `fprintd 1.94.5` |
 | Key protection | TPM 2.0, `/dev/tpmrm0` and systemd 259 with TPM support |
 
-Get the `v0.5.0` source below. If you already have the source, run the platform check from the directory containing `README.md`.
+Get the `v0.5.1` source below. If you already have the source, run the platform check from the directory containing `README.md`.
 
 ```bash
 git clone https://github.com/assdaxan/lg-gram-fingerprint-17zd990.git
 cd lg-gram-fingerprint-17zd990
-git checkout --detach v0.5.0
+git checkout --detach v0.5.1
 ```
 
 This check reads system information without opening the sensor.
@@ -65,8 +68,10 @@ The build uses synthetic patterns and simulated devices. Look for `TOD registrat
 
 ## 4. Install and check the driver
 
+If `autopair` is already installed, [upgrade both packages together](docs/resume.en.md#upgrade).
+
 ```bash
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-compat_0.5.1_amd64.deb
 fprintd-list "$USER"
 ```
 
@@ -125,6 +130,6 @@ Removal preserves the sensor key and application, the TPM-encrypted credential, 
 
 On one laptop the sensor pairing no longer matched the Ubuntu TPM credential after the reader was used in Windows. Manual re-pairing in `0.4.0` with the same TPM key and app version restored authentication with the existing enrollment. The exact cause and timing of the change in Windows remain unknown.
 
-In `0.5.0` we enabled the optional service and started it directly on that laptop. It reported a match with zero sensor writes, the encrypted credential was unchanged, and the existing print verified. Automatic writes and interrupted recovery were simulated. We have not tested a cold boot on this version, repeated Windows switching, other models, suspend/resume, false acceptance rates or spoof resistance.
+In `0.5.0` we enabled the optional service and started it directly on that laptop. It reported a match with zero sensor writes, the encrypted credential was unchanged, and the existing print verified. Automatic writes and interrupted recovery were simulated. We have not tested a cold boot on this version, repeated Windows switching, other models, false acceptance rates or spoof resistance.
 
 Based on [Viet Ngo's LG gram project](https://github.com/vietnqw/lg-gram-fingerprint-linux/tree/d4fe9345d3e7c3efc9892413d34b150db3a74380). [Development and tests](docs/development.md) · [Changes and credits](NOTICE) · [LGPL-2.1-or-later](LICENSE) · [MIT notice](LICENSES/goodix-fp-dump-MIT.txt)

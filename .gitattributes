@@ -1,3 +1,7 @@
 * text=auto eol=lf
 # Preserve the verbatim upstream license, including its whitespace.
 LICENSE -whitespace
+# Unified diff context lines carry a single space on empty lines.
+patches/*.patch whitespace=-blank-at-eol
+resume/COPYING -whitespace
+resume/copyright -whitespace

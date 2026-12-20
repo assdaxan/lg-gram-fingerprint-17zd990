@@ -10,6 +10,7 @@ Start with `fprintd-list "$USER"` in your own account. The service can exit when
 
 | Symptom | What to check |
 | --- | --- |
+| The reader stops responding after sleep or reports `already been opened` | See [recovery after suspend](resume.en.md). Keep the existing pairing. |
 | No `Platform matches` | Check product, BIOS, GPIO and SPI paths. Stop on a different machine. |
 | Missing `libfprint-2-tod-1` or `opencv4` during the build | Install the [build dependencies](../README.en.md#build) for Ubuntu 26.04 amd64, especially `libfprint-2-tod-dev` and `libopencv-dev`. |
 | `A verified TPM 2.0 credential is mandatory` or service fails to start | Run `sudo ./setup/tpm2.sh check`. Read the [TPM guide](tpm2.en.md). Preserve existing keys and ciphertext. |

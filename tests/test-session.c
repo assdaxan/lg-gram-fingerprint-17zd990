@@ -18,7 +18,8 @@ struct _GvDevice {
 };
 enum { OK_KEY, MISSING, WRONG };
 static int local_mode,variant;
-static guint images, handshakes, device_opens;
+static guint images, handshakes, device_opens, device_closes;
+static gint hold_down, waiting_down;
 static gboolean bad_firmware, bad_config, bad_credential_reply, short_image;
 static guint damaged_frames;
 static GCancellable *cancel_finger;
@@ -41,6 +42,7 @@ GvDevice *gv_device_open (const char *path, const char *gpio, guint pin, GError 
 }
 void gv_device_close (GvDevice *d)
 {
+  if (d) device_closes++;
   if (d && d->cl.ssl) client_clear (&d->cl);
   g_free (d);
 }
@@ -144,6 +146,11 @@ gboolean gv_device_write (GvDevice *d,const guint8 *buf,gsize n,GError **e)
         case GV_CMD_FDT_MANUAL:
         case GV_CMD_FDT_DOWN:
         case GV_CMD_FDT_UP:
+          if (cmd==GV_CMD_FDT_DOWN && g_atomic_int_get (&hold_down)) {
+            memset (d->response,0,sizeof d->response);
+            g_atomic_int_set (&waiting_down,1);
+            return TRUE;
+          }
           if (cmd==GV_CMD_FDT_DOWN && cancel_finger) g_cancellable_cancel (cancel_finger);
           if (cmd!=GV_CMD_FDT_MANUAL) d->down=cmd==GV_CMD_FDT_DOWN;
           rl=4+2*GV_FDT_CHANNELS;
@@ -278,6 +285,74 @@ static void cancel_capture (void)
   g_assert_cmpuint (images,==,2);
 }
 #include "tod-case.h"
+/* Exercise the actual TOD callbacks with the project's in-memory transport. */
+static void suspend_during_identify (void)
+{
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GPtrArray) prints = g_ptr_array_new ();
+  g_autoptr(GAsyncResult) res = NULL;
+  local_mode = OK_KEY;
+  variant = 0;
+  g_autoptr(FpDevice) dev = new_test_device (&error);
+  g_assert_no_error (error);
+  g_assert_true (fp_device_open_sync (dev, NULL, &error));
+  FpPrint *t = fp_print_new (dev);
+  fp_print_set_finger (t, FP_FINGER_RIGHT_INDEX);
+  int count = 0;
+  g_autoptr(FpPrint) enrolled = fp_device_enroll_sync (dev, t, NULL, progress, &count, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (enrolled);
+  g_assert_cmpint (count, ==, 12);
+  g_ptr_array_add (prints, enrolled);
+  const guint before_close = device_closes, before_open = device_opens;
+  g_atomic_int_set (&waiting_down, 0);
+  g_atomic_int_set (&hold_down, 1);
+  fp_device_identify (dev, prints, NULL, NULL, NULL, NULL, init_result, &res);
+  gint64 until = g_get_monotonic_time () + 3 * G_USEC_PER_SEC;
+  while (!g_atomic_int_get (&waiting_down) && g_get_monotonic_time () < until)
+    {
+      g_main_context_iteration (NULL, FALSE);
+      g_usleep (1000);
+    }
+  g_assert_true (g_atomic_int_get (&waiting_down));
+  g_assert_null (res);
+  g_assert_false (fp_device_suspend_sync (dev, NULL, &error));
+  g_assert_error (error, FP_DEVICE_ERROR, FP_DEVICE_ERROR_NOT_SUPPORTED);
+  g_clear_error (&error);
+  while (!res) g_main_context_iteration (NULL, TRUE);
+  g_assert_false (fp_device_identify_finish (dev, res, NULL, NULL, &error));
+  g_assert_error (error, FP_DEVICE_ERROR, FP_DEVICE_ERROR_BUSY);
+  g_test_message ("Identification cancelled (%s)", error->message);
+  g_clear_error (&error);
+  g_assert_false (fp_device_close_sync (dev, NULL, &error));
+  g_assert_error (error, FP_DEVICE_ERROR, FP_DEVICE_ERROR_BUSY);
+  g_assert_true (fp_device_is_open (dev));
+  g_assert_cmpuint (device_closes, ==, before_close);
+  g_test_message ("Close returned BUSY before reaching the transport");
+  g_clear_error (&error);
+  g_assert_true (fp_device_resume_sync (dev, NULL, &error));
+  g_assert_false (fp_device_open_sync (dev, NULL, &error));
+  g_assert_error (error, FP_DEVICE_ERROR, FP_DEVICE_ERROR_ALREADY_OPEN);
+  g_assert_cmpuint (device_opens, ==, before_open);
+  g_test_message ("Direct open after resume returned ALREADY_OPEN");
+  g_clear_error (&error);
+  g_assert_true (fp_device_close_sync (dev, NULL, &error));
+  g_assert_cmpuint (device_closes, ==, before_close + 1);
+  g_assert_false (fp_device_is_open (dev));
+  g_atomic_int_set (&hold_down, 0);
+  g_assert_true (fp_device_open_sync (dev, NULL, &error));
+  g_assert_cmpuint (device_opens, ==, before_open + 1);
+  for (variant=1;variant<=2;variant++) {
+    g_autoptr(FpPrint) found=NULL;
+    g_assert_true (fp_device_identify_sync (dev, prints, NULL, NULL, NULL, &found, NULL, &error));
+    g_assert_no_error (error);
+    g_assert_true (found == (variant==1 ? enrolled : NULL));
+    g_test_message ("LG after deferred close + fresh open: %s",found ? "synthetic match" : "synthetic non-match");
+  }
+  g_assert_true (fp_device_close_sync (dev, NULL, &error));
+  g_assert_no_error (error);
+}
+
 int main (int argc,char **argv)
 {
   g_test_init (&argc,&argv,NULL);
@@ -287,5 +362,6 @@ int main (int argc,char **argv)
   g_test_add_func ("/session/libfprint-12-stage",tod_roundtrip);
   g_test_add_func ("/session/integrity",integrity);
   g_test_add_func ("/session/cancel",cancel_capture);
+  g_test_add_func ("/session/suspend-identify", suspend_during_identify);
   return g_test_run ();
 }

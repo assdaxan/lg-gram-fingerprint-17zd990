@@ -9,7 +9,7 @@ Windows で指紋センサーを使った後に、センサーの鍵と Ubuntu �
 
 ## インストールと有効化
 
-まず[通常のドライバー 0.5.0](../README.ja.md#install) をインストールし、Ubuntu で登録済みの指紋が使えることを確認します。すでに鍵が異なる場合は[診断手順](troubleshooting.ja.md)と[手動ペアリング](first-use.ja.md)を先に行ってください。既存の TPM 登録は維持します。
+まず[通常のドライバー 0.5.1](../README.ja.md#install) をインストールし、Ubuntu で登録済みの指紋が使えることを確認します。すでに鍵が異なる場合は[診断手順](troubleshooting.ja.md)と[手動ペアリング](first-use.ja.md)を先に行ってください。既存の TPM 登録は維持します。
 
 [初回セットアップ](first-use.ja.md)に従って `cabextract` と `curl` をインストールしてください。両方のファイルが準備済みであればダウンロードの行は省略できます。対応する CAB ファイルからの準備も可能です。
 
@@ -18,7 +18,7 @@ assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 ./setup/prepare.py --download
 LGFP_TEST_BLOBS="$assets" ./setup/build-autopair.sh
 (cd dist && sha256sum -c SHA256SUMS.autopair)
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
 ```
 
 指紋設定の画面を閉じ、`fprintd` が終了するまで約 30 秒待ちます。次のコマンドは現在のセンサーと TPM の鍵で認証してから起動時の再ペアリングを許可します。有効化の際にセンサーへの書き込みは行いません。

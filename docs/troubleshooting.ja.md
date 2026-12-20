@@ -10,6 +10,7 @@
 
 | 症状 | 確認すること |
 | --- | --- |
+| スリープからの復帰後だけセンサーが反応しない、または `already been opened` と表示される | [復帰時の修正手順](resume.ja.md)をご覧ください。再ペアリングは不要です。 |
 | `Platform matches` が表示されない | 製品名、BIOS、GPIO と SPI のパスを確認します。別の機種では中止してください。 |
 | ビルドで `libfprint-2-tod-1` や `opencv4` が見つからない | Ubuntu 26.04 amd64 用の[ビルドに必要なパッケージ](../README.ja.md#build)、特に `libfprint-2-tod-dev` と `libopencv-dev` を確認してください。 |
 | `A verified TPM 2.0 credential is mandatory` またはサービスの起動失敗 | `sudo ./setup/tpm2.sh check` を実行し、[TPM の手順](tpm2.ja.md)を確認してください。既存の鍵と暗号文は保持します。 |

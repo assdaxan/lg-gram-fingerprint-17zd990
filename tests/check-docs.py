@@ -7,7 +7,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 root = Path(__file__).resolve().parents[1]
-guides = sorted(root.glob('*.md')) + sorted((root / 'docs').glob('*.md'))
+guides = sorted(root.glob('*.md')) + sorted((root / 'docs').glob('*.md')) + [root / 'resume/README.md']
 version = re.search(r"version: '([^']+)'", (root / 'meson.build').read_text())[1]
 links = 0
 
@@ -31,7 +31,8 @@ for path in guides:
                   f'{path.name} has a missing anchor in {target}')
         links += 1
 
-for group in ('README', 'docs/first-use', 'docs/troubleshooting', 'docs/tpm2', 'docs/autopair'):
+for group in ('README', 'docs/first-use', 'docs/troubleshooting', 'docs/tpm2',
+              'docs/autopair', 'docs/resume'):
     reference = None
     for locale in ('', '.en', '.ja'):
         path = root / (group + locale + '.md')
@@ -44,8 +45,16 @@ for group in ('README', 'docs/first-use', 'docs/troubleshooting', 'docs/tpm2', '
                 if language == 'bash':
                     subprocess.run(['bash', '-n'], input=code, text=True, check=True)
         check(blocks == reference, f'Command mismatch in {path.name}')
-        if group == 'README':
+        if group in ('README', 'docs/resume'):
+            check(f'v{version}' in doc, f'Update release tag in {path.name}')
             check(f'lg-gram-fp-17zd990-compat_{version}_amd64.deb' in doc,
                   f'Update package version in {path.name}')
+        if group in ('docs/autopair', 'docs/resume'):
+            check(f'lg-gram-fp-17zd990-autopair_{version}_amd64.deb' in doc,
+                  f'Update boot package version in {path.name}')
+        if group == 'docs/resume':
+            script = (root / 'resume/make-deb.sh').read_text()
+            package = re.search(r'^deb=(\S+)$', script, re.MULTILINE)[1]
+            check(f'./{package}' in doc, f'Update daemon package in {path.name}')
 
 print(f'PASS: three languages, identical code blocks, shell syntax, {links} local links')

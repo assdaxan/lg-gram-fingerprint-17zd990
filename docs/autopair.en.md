@@ -9,7 +9,7 @@ Use this option if the sensor stops matching the Ubuntu TPM credential after usi
 
 ## Install and enable
 
-First [install the 0.5.0 runtime](../README.en.md#install) and verify your enrolled finger in Ubuntu. If the pairing already differs, start with [diagnostics](troubleshooting.en.md) and [manual pairing](first-use.en.md). Keep your existing TPM registration.
+First [install the 0.5.1 runtime](../README.en.md#install) and verify your enrolled finger in Ubuntu. If the pairing already differs, start with [diagnostics](troubleshooting.en.md) and [manual pairing](first-use.en.md). Keep your existing TPM registration.
 
 Install `cabextract` and `curl` as described in [first use](first-use.en.md). Skip the download line if both files are ready. You may also use a matching local CAB.
 
@@ -18,7 +18,7 @@ assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 ./setup/prepare.py --download
 LGFP_TEST_BLOBS="$assets" ./setup/build-autopair.sh
 (cd dist && sha256sum -c SHA256SUMS.autopair)
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.0_amd64.deb
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
 ```
 
 Close the fingerprint settings window and allow about 30 seconds for `fprintd` to exit. The next command tests an authenticated sensor session before authorizing future repairs. It never writes to the sensor during activation.
