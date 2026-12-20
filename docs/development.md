@@ -20,7 +20,7 @@ Build from the repository root with [build-package.sh](../build-package.sh). The
 - `setup/` contains TPM registration, interactive first-use tools and the boot worker. The standard package build turns this target off. Only `setup/prepare.py --download` fetches a vendor file. No package hook runs it.
 - The separate [boot package](autopair.en.md) contains the worker and a systemd unit. It has no firmware, first-use command, recovery mode or fingerprint enrollment tools. Its version must match the runtime. The [activation command](../autopair/control) requires an authenticated session and pins a digest of the encrypted credential.
 
-## Sensor startup after 0.5.1
+## Sensor startup in 0.5.2
 
 The TOD driver first asks the sensor for its firmware and pairing status.
 A responsive sensor can skip the 430 ms GPIO reset at probe and again at
@@ -38,6 +38,15 @@ and simulate stale, delayed and missing replies. For measurements on the
 target laptop, time service activation and device claim separately. A
 successful claim precedes finger detection, matching and screen unlock.
 
+The [startup measurements](../README.en.md#timing) compare 0.5.0 with
+a local build of the same runtime code as 0.5.2 on one 17ZD990-VX5BK.
+Each series started with `fprintd` inactive. Time from the first D-Bus
+request through `GetDefaultDevice` and the first successful `Claim`,
+then release the reader. Time two further `Claim` calls with the service
+running, releasing after each. Let the service exit on its own between
+series. The reported medians cover three series per build. This check
+does not request a fingerprint scan.
+
 <a id="resume"></a>
 
 ## Recovery after suspend in 0.5.1
@@ -46,7 +55,7 @@ The [separate daemon fix](resume.en.md) targets Ubuntu `fprintd 1.94.5-4`.
 The new `/session/suspend-identify` test uses the TOD callbacks and an
 in-memory transport. It reproduces a busy close during suspend and verifies
 that closing the old handle on resume allows a fresh open, a match and a
-rejection. There is no change to the driver runtime.
+rejection. The 0.5.1 release left the driver runtime unchanged.
 
 Follow the [daemon build instructions](../resume/README.md) to build from
 the Git checkout or the self-contained source bundle. The private bus tests
@@ -88,8 +97,8 @@ Install the [Ubuntu build dependencies](../README.en.md#build) first. Run the fo
 ./setup/build.sh
 python3 tests/check-docs.py
 ./setup/build-autopair.sh
-for pkg in ./dist/*_0.5.1_amd64.deb; do dpkg-deb --contents "$pkg"; done
-apt-get --simulate --no-remove install ./dist/*_0.5.1_amd64.deb
+for pkg in ./dist/*_0.5.2_amd64.deb; do dpkg-deb --contents "$pkg"; done
+apt-get --simulate --no-remove install ./dist/*_0.5.2_amd64.deb
 ```
 
 The runtime build runs protocol, OpenSSL, matcher, compatibility and simulated libfprint session tests. Mbed TLS 3.6 adds an independent client test. The build checks udev syntax, ELF exports and linkage, the extracted package contents and actual TOD type registration. The loader test never opens a sensor. The simulated session exercises enrollment, serialization, verification, identification, cancellation and failure paths.

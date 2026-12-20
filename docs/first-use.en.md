@@ -11,7 +11,7 @@ Use this procedure only if you administer the 17ZD990-VX5BK and have decided to 
 
 ## 1. Prepare and check status
 
-- Complete the [platform check and package build](../README.en.md). Run all commands from the repository root.
+- Complete the [platform check and package preparation](../README.en.md#build) and install the build dependencies for the first pairing tool. Run all commands from the repository root.
 - Check that you can log in with your Ubuntu password. For dual boot, also have an alternative way to log in to Windows.
 - A write requires at least 30% battery on AC or 50% on battery power. AC power is recommended. Keep the lid open and ensure there is no scheduled shutdown or restart.
 - Review anything you will run as root, especially the [wrapper](../setup/first-use.sh) and [confirmation logic](../setup/main.c). Build without `sudo`.

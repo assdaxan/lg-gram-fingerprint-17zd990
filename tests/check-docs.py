@@ -9,6 +9,9 @@ from urllib.parse import urlsplit
 root = Path(__file__).resolve().parents[1]
 guides = sorted(root.glob('*.md')) + sorted((root / 'docs').glob('*.md')) + [root / 'resume/README.md']
 version = re.search(r"version: '([^']+)'", (root / 'meson.build').read_text())[1]
+release = f'https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v{version}'
+packages = {name: f'lg-gram-fp-17zd990-{name}_{version}_amd64.deb'
+            for name in ('compat', 'autopair')}
 links = 0
 
 
@@ -45,13 +48,19 @@ for group in ('README', 'docs/first-use', 'docs/troubleshooting', 'docs/tpm2',
                 if language == 'bash':
                     subprocess.run(['bash', '-n'], input=code, text=True, check=True)
         check(blocks == reference, f'Command mismatch in {path.name}')
-        if group in ('README', 'docs/resume'):
-            check(f'v{version}' in doc, f'Update release tag in {path.name}')
-            check(f'lg-gram-fp-17zd990-compat_{version}_amd64.deb' in doc,
-                  f'Update package version in {path.name}')
-        if group in ('docs/autopair', 'docs/resume'):
-            check(f'lg-gram-fp-17zd990-autopair_{version}_amd64.deb' in doc,
-                  f'Update boot package version in {path.name}')
+        if group in ('README', 'docs/resume', 'docs/autopair'):
+            targets = re.findall(r'\]\((https://[^)]+/releases/tag/[^)]+)\)', doc)
+            check(set(targets) == {release}, f'Check release links in {path.name}')
+            expected = {'autopair'} if group == 'docs/autopair' else set(packages)
+            files = re.findall(r'lg-gram-fp-17zd990-[a-z]+_[^/\s]+?\.deb', doc)
+            check(set(files) == {packages[name] for name in expected},
+                  f'Check package versions in {path.name}')
+        if group == 'README':
+            commands = '\n'.join(code for language, code in blocks if language == 'bash')
+            check(f'git checkout --detach v{version}' in commands.splitlines(),
+                  f'Check source tag in {path.name}')
+            check(all(f'./dist/{file}' in commands for file in packages.values()),
+                  f'Check installation commands in {path.name}')
         if group == 'docs/resume':
             script = (root / 'resume/make-deb.sh').read_text()
             package = re.search(r'^deb=(\S+)$', script, re.MULTILINE)[1]

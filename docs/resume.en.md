@@ -4,7 +4,7 @@
 
 Use this fix if the reader normally works but stops responding or reports `already been opened` after you close the lid during authentication. If a busy device could not close during suspend, the patched `fprintd` checks that the previous client has released it and retries the close on resume or at the next claim. A new request then opens the device afresh.
 
-The `v0.5.1` fix ships in the **separate `fprintd-resume-fix` package**. Updating the driver alone leaves the daemon unchanged. Keep your current pairing, sensor application, TPM registration and enrolled prints. For a key mismatch after Windows use, follow [diagnostics](troubleshooting.en.md).
+The **driver** in `v0.5.2` makes the reader ready sooner. The separate **`fprintd-resume-fix`** package handles a device that cannot reopen after interrupted authentication. It is identical to the package in `v0.5.1`. If already installed, keep it along with your pairing and enrolled prints. For a key mismatch after Windows use, follow [diagnostics](troubleshooting.en.md).
 
 ## Install and verify
 
@@ -15,7 +15,7 @@ dpkg --print-architecture
 dpkg-query -W fprintd
 ```
 
-Download `fprintd-resume-fix_1.94.5-4+resume1_amd64.deb` and `SHA256SUMS` from the [release](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.1) into one directory. Run the following in that directory and check for **`OK` beside the fix package** before installing.
+Download `fprintd-resume-fix_1.94.5-4+resume1_amd64.deb` and `SHA256SUMS` from the [release](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.2) into one directory. Run the following in that directory and check for **`OK` beside the fix package** before installing.
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
@@ -47,13 +47,15 @@ Ubuntu’s daemon takes over at the next service start. The driver and enrolled 
 
 ## Upgrading the driver too
 
-You can use the fix alone with driver `0.5.0`. Only if `autopair` is already installed, update it and the runtime together. Download the matching packages from the [release](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.1), then verify **both files** as above before running this command. If you do not use `autopair`, follow the [runtime installation guide](../README.en.md#install).
+You can use the fix alone with driver `0.5.0`. Only if `autopair` is already installed, update it and the runtime together. Download the matching packages from the [release](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.2), then verify **both files** as above before running this command. If you do not use `autopair`, follow the [runtime installation guide](../README.en.md#install).
 
 ```bash
-sudo apt install --no-remove ./lg-gram-fp-17zd990-compat_0.5.1_amd64.deb \
-  ./lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
+sudo apt install --no-remove ./lg-gram-fp-17zd990-compat_0.5.2_amd64.deb \
+  ./lg-gram-fp-17zd990-autopair_0.5.2_amd64.deb
 ```
 
 ## Test scope
 
-On one 17ZD990-VX5BK, fingerprint verification and screen unlock worked after resume with driver `0.5.0` and the exact fix package in this release. The driver runtime code is unchanged in `0.5.1`. When a simulated external reader was unplugged during sleep, both daemons still listed it three seconds after wake and refused to claim it. [Source and tests](development.md#resume)
+We verified fingerprint authentication and screen unlock after resume on one 17ZD990-VX5BK with the fix and driver `0.5.0`. We also measured [reader startup time](../README.en.md#timing) on the same machine with the 0.5.2 driver code.
+
+When a simulated external reader was unplugged during sleep, both daemons still listed it three seconds after wake and refused to claim it. [Source and tests](development.md#resume)

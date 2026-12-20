@@ -9,16 +9,32 @@ Use this option if the sensor stops matching the Ubuntu TPM credential after usi
 
 ## Install and enable
 
-First [install the 0.5.1 runtime](../README.en.md#install) and verify your enrolled finger in Ubuntu. If the pairing already differs, start with [diagnostics](troubleshooting.en.md) and [manual pairing](first-use.en.md). Keep your existing TPM registration.
+First [install the 0.5.2 runtime](../README.en.md#install) and verify your enrolled finger in Ubuntu. If the pairing already differs, start with [diagnostics](troubleshooting.en.md) and [manual pairing](first-use.en.md). Keep your existing TPM registration.
 
 Install `cabextract` and `curl` as described in [first use](first-use.en.md). Skip the download line if both files are ready. You may also use a matching local CAB.
 
 ```bash
-assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 ./setup/prepare.py --download
+```
+
+If you downloaded `lg-gram-fp-17zd990-autopair_0.5.2_amd64.deb` and `SHA256SUMS` from the [release](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.2) into `dist/`, verify them below. Once you see `OK` next to the `autopair` file, skip the build.
+
+```bash
+(cd dist && test -f lg-gram-fp-17zd990-autopair_0.5.2_amd64.deb && sha256sum --check --ignore-missing SHA256SUMS)
+```
+
+Only for a source build, install the [build dependencies](../README.en.md#build) and run the following.
+
+```bash
+assets="$HOME/.cache/lg-gram-fp-17zd990/20011"
 LGFP_TEST_BLOBS="$assets" ./setup/build-autopair.sh
 (cd dist && sha256sum -c SHA256SUMS.autopair)
-sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
+```
+
+Install the package. Activation is a separate step.
+
+```bash
+sudo apt install --no-remove ./dist/lg-gram-fp-17zd990-autopair_0.5.2_amd64.deb
 ```
 
 Close the fingerprint settings window and allow about 30 seconds for `fprintd` to exit. The next command tests an authenticated sensor session before authorizing future repairs. It never writes to the sensor during activation.

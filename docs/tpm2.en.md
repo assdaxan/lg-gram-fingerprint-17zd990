@@ -23,7 +23,7 @@ If you see `Legacy key found`, stop the upgrade. **Keep the old file in place.**
 
 ## First use on this sensor
 
-Complete the [platform check and build](../README.en.md#build) first. `probe` encrypts a disposable random sample, tests decryption in a fresh service and removes the temporary ciphertext. Stop on failure.
+Complete the [platform check and package preparation](../README.en.md#build) first. `probe` encrypts a disposable random sample, tests decryption in a fresh service and removes the temporary ciphertext. Stop on failure.
 
 ```bash
 systemd-analyze has-tpm2

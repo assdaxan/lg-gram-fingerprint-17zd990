@@ -4,7 +4,7 @@
 
 通常は認証できるのに、認証中にふたを閉じると復帰後にセンサーが反応しない、または `already been opened` と表示される場合の修正です。スリープ中にデバイスが使用中で閉じられなかった場合、修正版の `fprintd` は以前のクライアントが使用を終えたことを確認し、復帰時または次の使用要求時にデバイスを閉じてから改めて開きます。
 
-`v0.5.1` の修正は **別パッケージ `fprintd-resume-fix`** に含まれます。通常のドライバーを更新するだけでは適用されません。再ペアリング、センサーアプリの書き換え、TPM の変更、指紋の再登録は不要です。Windows の使用後に鍵が一致しない場合は[診断手順](troubleshooting.ja.md)をご覧ください。
+`v0.5.2` のセンサー準備時間の短縮は**通常のドライバー**に含まれます。別パッケージ **`fprintd-resume-fix`** は認証中のスリープでデバイスを開き直せない問題を修正します。`v0.5.1` と同じパッケージなので、導入済みなら再インストールは不要です。既存のペアリングと登録済みの指紋は維持してください。Windows の使用後に鍵が一致しない場合は[診断手順](troubleshooting.ja.md)をご覧ください。
 
 ## インストールと確認
 
@@ -15,7 +15,7 @@ dpkg --print-architecture
 dpkg-query -W fprintd
 ```
 
-[リリース](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.1)から `fprintd-resume-fix_1.94.5-4+resume1_amd64.deb` と `SHA256SUMS` を同じフォルダーにダウンロードします。そのフォルダーで以下を実行し、**修正パッケージの名前の横に `OK`** が表示されることを確認してください。
+[リリース](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.2)から `fprintd-resume-fix_1.94.5-4+resume1_amd64.deb` と `SHA256SUMS` を同じフォルダーにダウンロードします。そのフォルダーで以下を実行し、**修正パッケージの名前の横に `OK`** が表示されることを確認してください。
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
@@ -47,13 +47,15 @@ sudo apt remove fprintd-resume-fix
 
 ## ドライバーも更新する場合
 
-ドライバー `0.5.0` でも修正パッケージだけを追加できます。`autopair` が既にインストールされている場合に限り、通常のドライバーと一緒に更新してください。[リリース](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.1)から同じバージョンの 2 ファイルを取得し、上記の方法で**両方を検証**してから実行します。`autopair` を使用しない場合は[通常のインストール手順](../README.ja.md#install)に従います。
+ドライバー `0.5.0` でも修正パッケージだけを追加できます。`autopair` が既にインストールされている場合に限り、通常のドライバーと一緒に更新してください。[リリース](https://github.com/assdaxan/lg-gram-fingerprint-17zd990/releases/tag/v0.5.2)から同じバージョンの 2 ファイルを取得し、上記の方法で**両方を検証**してから実行します。`autopair` を使用しない場合は[通常のインストール手順](../README.ja.md#install)に従います。
 
 ```bash
-sudo apt install --no-remove ./lg-gram-fp-17zd990-compat_0.5.1_amd64.deb \
-  ./lg-gram-fp-17zd990-autopair_0.5.1_amd64.deb
+sudo apt install --no-remove ./lg-gram-fp-17zd990-compat_0.5.2_amd64.deb \
+  ./lg-gram-fp-17zd990-autopair_0.5.2_amd64.deb
 ```
 
 ## 検証範囲
 
-17ZD990-VX5BK 1 台でドライバー `0.5.0` と今回配布する同一の修正パッケージを使い、スリープ復帰後の指紋認証とロック解除を確認しました。`0.5.1` のドライバーの動作コードに変更はありません。スリープ中に仮想外付けセンサーを取り外す試験では、両デーモンとも復帰 3 秒後に一覧に残り、使用要求は拒否されました。[ソースとテスト](development.md#resume)
+17ZD990-VX5BK 1 台でこの修正パッケージとドライバー `0.5.0` を使い、スリープ復帰後の指紋認証とロック解除を確認しました。同じ機種で 0.5.2 のドライバーコードを使い、[センサー準備時間](../README.ja.md#timing)も測定しました。
+
+スリープ中に仮想外付けセンサーを取り外す試験では、両デーモンとも復帰 3 秒後に一覧に残り、使用要求は拒否されました。[ソースとテスト](development.md#resume)

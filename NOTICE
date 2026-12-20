@@ -30,6 +30,11 @@ upstream authors and individual file licenses, and resume/COPYING for
 the GNU General Public License version 2. The daemon is distributed
 independently of both LG driver packages.
 
+Version 0.5.2 shortens TOD startup on a responsive sensor and falls
+back to one reset on timeout. Firmware and TPM pairing checks still
+run at probe and open. Every open negotiates a new TLS session.
+The separately packaged fprintd fix is unchanged from 0.5.1.
+
 Third-party components
 
 * SIGFM (src/sigfm/), LGPL-2.1-or-later
